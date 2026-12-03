@@ -4,6 +4,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {canNavigate, resolveAddress} = require('./navigation.cjs');
 const {openAuthenticator} = require('./authenticator.cjs');
+const {openTools} = require('./tools-window.cjs');
 
 const shellPath = path.join(__dirname, 'index.html');
 const shellURL = pathToFileURL(shellPath).href;
@@ -626,6 +627,7 @@ ipcMain.handle('browser:action', (event, action, value) => {
     case 'devtools': toggleInspector(); break;
     case 'toggle-split': return toggleSplit();
     case 'authenticator': openAuthenticator(window); break;
+    case 'open-tools': openTools(window); break;
     case 'open-find': openFind(tab); break;
     case 'close-find': closeFind(); break;
     case 'find-text': findText(value?.query, value?.forward !== false); break;

@@ -1,0 +1,55 @@
+:root {
+  color-scheme: light;
+  --paper: #f7f6f2;
+  --ink: #242823;
+  --muted: #565e56;
+  --green: #155746;
+  --line: #d8d7cf;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { width: min(100% - 40px, 900px); margin: 0 auto 20px; }
+header { min-height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); }
+.brand, nav, .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.brand { font-weight: 650; }
+.brand span { font: 700 28px Georgia, serif; color: var(--green); letter-spacing: -.07em; }
+h1 { margin: 22px 0 16px; font: 400 32px Georgia, serif; letter-spacing: -.03em; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { border: 1px solid var(--line); background: transparent; padding: 6px 9px; border-radius: 6px; cursor: pointer; }
+button:hover:not(:disabled) { background: #eeede7; }
+button:disabled { opacity: .5; cursor: default; }
+button[aria-pressed="true"], .primary { border-color: var(--green); color: var(--green); }
+button[aria-pressed="true"] { background: #e8eee5; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.editors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+textarea, select, input[type="number"], input[type="text"] { border: 1px solid var(--line); border-radius: 5px; background: #fcfbf8; padding: 6px; }
+textarea { display: block; width: 100%; margin-top: 5px; resize: vertical; font: 13px/1.5 ui-monospace, monospace; }
+.editors textarea { min-height: 135px; height: min(42vh, 315px); }
+textarea[readonly] { background: #eeede7; }
+.actions, fieldset { margin-block: 12px; }
+fieldset { border: 1px solid var(--line); border-radius: 5px; display: flex; flex-wrap: wrap; gap: 10px; padding: 8px; }
+legend { color: var(--muted); }
+input[type="number"] { width: 72px; }
+input[type="checkbox"] { accent-color: var(--green); }
+#password-output { max-width: 560px; }
+#status { min-height: 20px; margin: 8px 0; color: var(--muted); }
+#status[data-error] { color: #853824; }
+@media (max-width: 580px) {
+  .editors { grid-template-columns: 1fr; }
+  .editors textarea { height: 135px; }
+}
+
+header { padding-block: 8px; }
+nav { justify-content: flex-end; gap: 5px; }
+.tool-note { color: #853824; font-size: 13px; }
+.field { display: block; margin-block: 12px; }
+.field input { display: block; margin-top: 5px; width: min(100%, 420px); }
+.compact-editors textarea { height: 145px; }
+@media (max-width: 620px) {
+  header { align-items: flex-start; }
+  nav { font-size: 12px; }
+  nav button { padding: 5px 7px; }
+}

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Lilibrowser Tools</title>
+  <link rel="stylesheet" href="./tools.css">
+  <script src="./tool-operations.js" defer></script>
+  <script src="./tools-ui.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span aria-hidden="true">li.</span> Tools</div>
+    <nav aria-label="Developer tools">
+      <button type="button" data-tool="json" aria-pressed="true">JSON</button>
+      <button type="button" data-tool="password" aria-pressed="false">Password</button>
+      <button type="button" data-tool="url" aria-pressed="false">URL</button>
+      <button type="button" data-tool="timestamp" aria-pressed="false">Timestamp</button>
+      <button type="button" data-tool="diff" aria-pressed="false">Diff</button>
+      <button type="button" data-tool="jwt" aria-pressed="false">JWT</button>
+      <button type="button" data-tool="base64" aria-pressed="false">Base64</button>
+    </nav>
+  </header>
+  <main>
+    <section id="json" aria-labelledby="json-title">
+      <h1 id="json-title">JSON Formatter</h1>
+      <div class="editors">
+        <label>Input<textarea id="json-input" maxlength="1000000" spellcheck="false" autocomplete="off" placeholder="Paste JSON"></textarea></label>
+        <label>Output<textarea id="json-output" spellcheck="false" readonly></textarea></label>
+      </div>
+      <div class="actions">
+        <label>Indent <select id="json-indent"><option value="2">2 spaces</option><option value="4">4 spaces</option></select></label>
+        <button class="primary" id="format-json">Format</button>
+        <button id="minify-json">Minify</button>
+        <button data-copy="json-output" disabled>Copy</button>
+      </div>
+    </section>
+    <section id="password" aria-labelledby="password-title" hidden>
+      <h1 id="password-title">Password Generator</h1>
+      <form id="password-form" autocomplete="off">
+        <label class="length">Length <input id="password-length" type="number" min="12" max="128" value="24" required></label>
+        <fieldset>
+          <legend>Characters</legend>
+          <label><input type="checkbox" name="group" value="lowercase" checked> Lowercase</label>
+          <label><input type="checkbox" name="group" value="uppercase" checked> Uppercase</label>
+          <label><input type="checkbox" name="group" value="numbers" checked> Numbers</label>
+          <label><input type="checkbox" name="group" value="symbols" checked> Symbols</label>
+        </fieldset>
+        <label>Generated password<textarea id="password-output" rows="2" spellcheck="false" readonly></textarea></label>
+        <div class="actions">
+          <button type="submit" class="primary">Generate</button>
+          <button type="button" data-copy="password-output" disabled>Copy</button>
+        </div>
+      </form>
+    </section>
+    <section id="url" aria-labelledby="url-title" hidden>
+      <h1 id="url-title">URL Encoder / Decoder</h1>
+      <div class="editors">
+        <label>Input<textarea id="url-input" maxlength="1000000" spellcheck="false" autocomplete="off" placeholder="Paste text or a URL component"></textarea></label>
+        <label>Output<textarea id="url-output" spellcheck="false" readonly></textarea></label>
+      </div>
+      <div class="actions">
+        <button class="primary" id="encode-url">Encode component</button>
+        <button id="decode-url">Decode component</button>
+        <button data-copy="url-output" disabled>Copy</button>
+      </div>
+    </section>
+    <section id="timestamp" aria-labelledby="timestamp-title" hidden>
+      <h1 id="timestamp-title">Timestamp Converter</h1>
+      <form id="timestamp-form">
+        <label>Input format
+          <select id="timestamp-format">
+            <option value="seconds">Unix seconds</option>
+            <option value="milliseconds">Unix milliseconds</option>
+            <option value="iso">ISO 8601</option>
+          </select>
+        </label>
+        <label class="field">Timestamp<input id="timestamp-input" type="text" maxlength="80" required autocomplete="off" spellcheck="false" placeholder="1735689600"></label>
+        <label>Output<textarea id="timestamp-output" rows="6" readonly></textarea></label>
+        <div class="actions">
+          <button type="submit" class="primary">Convert</button>
+          <button type="button" data-copy="timestamp-output" disabled>Copy</button>
+        </div>
+      </form>
+    </section>
+    <section id="diff" aria-labelledby="diff-title" hidden>
+      <h1 id="diff-title">Text &amp; JSON Diff</h1>
+      <div class="editors compact-editors">
+        <label>Before<textarea id="diff-before" maxlength="100000" spellcheck="false" autocomplete="off"></textarea></label>
+        <label>After<textarea id="diff-after" maxlength="100000" spellcheck="false" autocomplete="off"></textarea></label>
+      </div>
+      <div class="actions">
+        <label>Compare as <select id="diff-mode"><option value="text">Text</option><option value="json">JSON values</option></select></label>
+        <button class="primary" id="compare-diff">Compare</button>
+        <button data-copy="diff-output" disabled>Copy</button>
+      </div>
+      <label>Changes<textarea id="diff-output" rows="8" readonly placeholder="+ Added lines, − removed lines"></textarea></label>
+    </section>
+    <section id="jwt" aria-labelledby="jwt-title" hidden>
+      <h1 id="jwt-title">JWT Inspector</h1>
+      <p class="tool-note">Signature not verified. Claims may be untrusted.</p>
+      <label>JWT<textarea id="jwt-input" maxlength="100000" rows="4" spellcheck="false" autocomplete="off" placeholder="Paste a three-part JWT"></textarea></label>
+      <div class="actions">
+        <button class="primary" id="inspect-jwt">Inspect</button>
+        <button data-copy="jwt-output" disabled>Copy</button>
+      </div>
+      <label>Decoded header and payload<textarea id="jwt-output" rows="10" readonly></textarea></label>
+    </section>
+    <section id="base64" aria-labelledby="base64-title" hidden>
+      <h1 id="base64-title">Base64 / Base64URL</h1>
+      <div class="editors">
+        <label>Input<textarea id="base64-input" maxlength="500000" spellcheck="false" autocomplete="off" placeholder="Paste UTF-8 text or Base64"></textarea></label>
+        <label>Output<textarea id="base64-output" spellcheck="false" readonly></textarea></label>
+      </div>
+      <div class="actions">
+        <label>Alphabet <select id="base64-alphabet"><option value="standard">Base64</option><option value="url">Base64URL</option></select></label>
+        <button class="primary" id="encode-base64">Encode</button>
+        <button id="decode-base64">Decode</button>
+        <button data-copy="base64-output" disabled>Copy</button>
+      </div>
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+</body>
+</html>

@@ -203,6 +203,7 @@ find('address-form').addEventListener('submit', async event => {
 for (const id of ['back', 'forward', 'reload', 'devtools']) {
   find(id).addEventListener('click', () => action(id));
 }
+find('open-tools').addEventListener('click', () => action('open-tools'));
 find('authenticator').addEventListener('click', () => action('authenticator'));
 find('find-page').addEventListener('click', () => action('open-find'));
 findInput.addEventListener('input', () => {
@@ -311,7 +312,7 @@ function showPrivacy(visible) {
   renameId = undefined;
   renameError.textContent = '';
   reset.setAttribute('aria-expanded', String(visible));
-  for (const selector of ['.navigation', '.tabs', '.address-slot', '#authenticator', '#find-page', '#devtools', '#split-toggle', '#split-view', '#responsive', '#responsive-bar', '#inspector-divider', '#reset']) {
+  for (const selector of ['.navigation', '.tabs', '.address-slot', '#open-tools', '#authenticator', '#find-page', '#devtools', '#split-toggle', '#split-view', '#responsive', '#responsive-bar', '#inspector-divider', '#reset']) {
     document.querySelector(selector).inert = visible;
   }
   (visible ? workspaceSelect : reset).focus();

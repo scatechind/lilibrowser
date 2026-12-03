@@ -115,6 +115,49 @@ async function smoke() {
   }
   vaultWindow.close();
   await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'authenticator closed');
+  await ui('document.querySelector("#open-tools").click()');
+  await waitFor(() => BrowserWindow.getAllWindows().length === 2, 'developer tools window opened');
+  const toolsWindow = BrowserWindow.getAllWindows().find(item => item !== window);
+  const toolsUI = script => toolsWindow.webContents.executeJavaScript(script);
+  await waitFor(() => toolsWindow.webContents.getURL().endsWith('/tools.html'), 'developer tools UI loaded');
+  await toolsUI('document.querySelector("#json-input").value = ' +
+    JSON.stringify('{"big":9007199254740993123}') + '; document.querySelector("#format-json").click()');
+  assert.equal(await toolsUI('document.querySelector("#json-output").value'), '{\n  "big": 9007199254740993123\n}');
+  await toolsUI(`document.querySelector('[data-copy="json-output"]').click()`);
+  await waitFor(async () => (await clipboard.readText()).includes('9007199254740993123'), 'formatted result copied');
+  await toolsUI(`document.querySelector('[data-tool="password"]').click(); document.querySelector("#password-form").requestSubmit()`);
+  assert.equal(await toolsUI('document.querySelector("#password-output").value.length'), 24);
+  await toolsUI(`document.querySelector('[data-tool="url"]').click();
+    document.querySelector("#url-input").value = "a b&c";
+    document.querySelector("#encode-url").click()`);
+  assert.equal(await toolsUI('document.querySelector("#url-output").value'), 'a%20b%26c');
+  await toolsUI('document.querySelector("#url-input").value = "%ZZ"; document.querySelector("#decode-url").click()');
+  assert.equal(await toolsUI('document.querySelector("#status").textContent'), 'The input contains an invalid percent escape.');
+  await toolsUI(`document.querySelector('[data-tool="timestamp"]').click();
+    document.querySelector("#timestamp-input").value = "0";
+    document.querySelector("#timestamp-form").requestSubmit()`);
+  assert.match(await toolsUI('document.querySelector("#timestamp-output").value'), /1970-01-01T00:00:00.000Z/);
+  await toolsUI(`document.querySelector('[data-tool="diff"]').click();
+    document.querySelector("#diff-before").value = '{"a":1,"b":2}';
+    document.querySelector("#diff-after").value = '{"b":2,"a":1.0}';
+    document.querySelector("#diff-mode").value = "json";
+    document.querySelector("#compare-diff").click()`);
+  assert.equal(await toolsUI('document.querySelector("#status").textContent'), 'No differences.');
+  const sampleJwt = Buffer.from('{"alg":"none"}').toString('base64url') + '.' +
+    Buffer.from('{"exp":0}').toString('base64url') + '.';
+  await toolsUI('document.querySelector(\`[data-tool="jwt"]\`).click();' +
+    'document.querySelector("#jwt-input").value = ' + JSON.stringify(sampleJwt) +
+    '; document.querySelector("#inspect-jwt").click()');
+  const decodedJwt = await toolsUI('document.querySelector("#jwt-output").value');
+  assert.match(decodedJwt, /Signature not verified/);
+  assert.match(decodedJwt, /exp: 1970-01-01T00:00:00.000Z/);
+  await toolsUI(`document.querySelector('[data-tool="base64"]').click();
+    document.querySelector("#base64-input").value = "hello";
+    document.querySelector("#base64-alphabet").value = "url";
+    document.querySelector("#encode-base64").click()`);
+  assert.equal(await toolsUI('document.querySelector("#base64-output").value'), 'aGVsbG8');
+  toolsWindow.close();
+  await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'developer tools window closed');
   await visit(origin);
   await waitFor(async () => await pageTitle() === 'Fixture', 'page title from local server');
   const page = currentPage();
@@ -125,8 +168,8 @@ async function smoke() {
   const pageBounds = window.contentView.children.at(-1).getBounds();
   assert.deepEqual(pageBounds, {x: 0, y: 0, width: window.getContentSize()[0], height: dockTop});
   assert.equal(page.session.isPersistent(), false);
-  assert.equal(await page.executeJavaScript('[typeof require, typeof window.browser, typeof window.authenticator].join(" ")'),
-    'undefined undefined undefined');
+  assert.equal(await page.executeJavaScript('[typeof require, typeof window.browser, typeof window.authenticator, typeof window.toolsClipboard].join(" ")'),
+    'undefined undefined undefined undefined');
   assert.equal(await page.executeJavaScript('Notification.permission'), 'denied');
   await ui('document.querySelector("#find-page").click()');
   await waitFor(() => ui('document.activeElement.id === "find-input"'), 'find field focused');
@@ -431,7 +474,7 @@ async function smoke() {
   assert.equal((await state()).split, null);
   assert.equal((await state()).active, rightId);
   assert.equal(rightView.getBounds().width, window.getContentSize()[0]);
-  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, find in page, history, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
+  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, developer tools, find in page, history, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
 }
 
 smoke().then(

@@ -42,6 +42,10 @@ Electron mengunduh runtime resmi saat pertama kali dipanggil. Pada Linux, gunaka
 - **Private → Clear site data** menampilkan origin untuk dikonfirmasi, lalu membersihkan penyimpanan situs dan memuat ulang tab aktif. Cookie mengikuti cakupan domain Chromium, termasuk cookie yang dipakai bersama oleh beberapa port atau subdomain. Tab yang pernah memuat origin tersebut, termasuk di iframe, dibuat ulang saat dipilih kembali. Riwayat navigasi dan penyimpanan sementara per tab dimulai ulang untuk tab yang dibuat ulang.
 - **Private → End workspace** menutup tab dan menghapus data workspace aktif. Workspace lain tetap tersedia.
 
+## Tools lokal
+
+Klik **Tools** di bilah bawah untuk membuka **JSON Formatter** (format atau minify), **Password Generator** (pilih panjang dan jenis karakter), dan **URL Encoder / Decoder** (untuk komponen seperti nilai query), **Timestamp Converter** (Unix, UTC, waktu lokal, dan ISO 8601), **Text & JSON Diff**, **JWT Inspector**, dan **Base64 / Base64URL**. JSON Diff mengabaikan spasi serta urutan key objek. JWT Inspector menampilkan header, payload, dan waktu klaim. Signature JWT tidak diverifikasi. Input dan hasil diproses di jendela aplikasi, tanpa dikirim ke server atau disimpan ke disk. Tombol **Copy** menyalin hasil ke clipboard saat kamu memintanya.
+
 ## Authenticator 2FA
 
 Klik **2FA → Add account**. Masukkan nama akun dan setup key Base32 yang diberikan situs, atau tempel tautan `otpauth://totp/…`. Klik **Copy** untuk menyalin kode yang berlaku saat itu. Kode standar 6 digit berganti setiap 30 detik.
