@@ -41,7 +41,8 @@ async function smoke() {
       '; document.querySelector("#address-form").requestSubmit()');
   };
 
-  assert.equal(await ui('document.querySelector("h1").textContent'), 'Start browsing.');
+  assert.equal(await ui('document.querySelector("#content #start").hidden'), false);
+  assert.equal(await ui('getComputedStyle(document.querySelector("#address-form")).position'), 'fixed');
   assert.equal((await state()).tabs.length, 1);
   await waitFor(async () => await pageTitle() === 'New tab', 'initial tab rendered');
   assert.equal(currentPage(), undefined, 'Blank tabs should not allocate a web page');
@@ -54,12 +55,24 @@ async function smoke() {
   await waitFor(async () => await pageTitle() === 'Fixture', 'page title from local server');
   const page = currentPage();
   assert.equal(page.getURL(), origin + '/');
+  assert.equal(await ui('getComputedStyle(document.querySelector("#address-form")).position'), 'static');
+  assert.equal(await ui('document.querySelector("#address").value'), origin + '/');
+  const dockTop = await ui('document.querySelector(".dock").getBoundingClientRect().top');
+  const pageBounds = window.contentView.children.at(-1).getBounds();
+  assert.deepEqual(pageBounds, {x: 0, y: 0, width: window.getContentSize()[0], height: dockTop});
   assert.equal(page.session.isPersistent(), false);
   assert.equal(await page.executeJavaScript('typeof require + " " + typeof window.browser'), 'undefined undefined');
   assert.equal(await page.executeJavaScript('Notification.permission'), 'denied');
   await ui('document.querySelector("#devtools").click()');
   await waitFor(() => page.isDevToolsOpened(), 'Chromium DevTools');
   page.closeDevTools();
+
+  await ui('document.querySelector("#reset").click()');
+  assert.equal(await ui('document.querySelector("#reset-view").hidden'), false);
+  assert.ok(await ui('document.querySelector("#confirm-reset").getBoundingClientRect().top') > dockTop);
+  await ui('document.querySelector("#cancel-reset").click()');
+  assert.equal(await ui('document.querySelector("#reset-view").hidden'), true);
+  assert.equal(page.getURL(), origin + '/');
 
   const oldSession = page.session;
   assert.equal((await oldSession.cookies.get({url: origin}))[0].value, 'private');

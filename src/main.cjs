@@ -8,6 +8,7 @@ const shellPath = path.join(__dirname, 'index.html');
 const shellURL = pathToFileURL(shellPath).href;
 const tabs = new Map();
 const maxTabs = 12;
+const dockHeight = 56;
 let active;
 let browserSession;
 let window;
@@ -35,7 +36,7 @@ function layout() {
   const tab = tabs.get(active);
   if (!tab?.view) return;
   const [width, height] = window.getContentSize();
-  tab.view.setBounds({x: 264, y: 124, width: width - 264, height: height - 124});
+  tab.view.setBounds({x: 0, y: 0, width, height: height - dockHeight});
 }
 
 function selectTab(id) {
@@ -239,7 +240,7 @@ const ready = app.whenReady().then(async () => {
   browserSession = createSession();
   window = new BrowserWindow({
     title: 'Lilibrowser', width: 1440, height: 920, minWidth: 880, minHeight: 660,
-    backgroundColor: '#101414', autoHideMenuBar: true,
+    backgroundColor: '#f7f6f2', autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true, sandbox: true, nodeIntegration: false,

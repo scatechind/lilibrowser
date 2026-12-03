@@ -13,10 +13,10 @@ npm start
 
 Electron mengunduh runtime resmi saat pertama kali dipanggil. Pada Linux, gunakan konfigurasi sandbox Chromium yang didukung oleh distribusi. Jika sandbox gagal diinisialisasi, selesaikan prasyarat OS sebelum membuka situs.
 
-- Gunakan tombol **localhost:3000**, kartu **Vite dev server**, atau ketik port lain di bilah alamat. Aplikasi dev perlu berjalan di mesin yang sama dengan Lilibrowser.
+- Gunakan pintasan **localhost:3000**, **localhost:5173**, atau ketik port lain di bilah alamat. Aplikasi dev perlu berjalan di mesin yang sama dengan Lilibrowser.
 - Gunakan **DevTools** atau **F12** pada tab berisi halaman untuk membuka Chromium DevTools.
 - **Ctrl/⌘+L** memilih alamat, **Ctrl/⌘+T** membuat tab, dan **Ctrl/⌘+W** menutup tab.
-- **End session** menutup seluruh tab, menghapus data sesi, dan membuka tab kosong dengan partisi baru.
+- Buka **Private** di bilah bawah. **End session** menutup seluruh tab, menghapus data sesi, dan membuka tab kosong dengan partisi baru.
 
 ## Pemeriksaan
 

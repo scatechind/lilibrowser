@@ -69,7 +69,9 @@ function render(state) {
     item.select.setAttribute('aria-current', selected ? 'true' : 'false');
     item.select.title = tab.title;
     item.title.textContent = tab.title;
-    item.icon.textContent = tab.loading ? '◌' : tab.url ? '◇' : '▤';
+    item.icon.textContent = tab.loading ? '◌' : '';
+    item.icon.hidden = !tab.loading;
+    if (selected && displayedTab !== active.id) item.row.scrollIntoView({block: 'nearest', inline: 'nearest'});
     item.close.setAttribute('aria-label', 'Close ' + tab.title);
   }
 
@@ -78,7 +80,7 @@ function render(state) {
     displayedTab = active?.id;
     displayedURL = active?.url;
   }
-  find('address-icon').textContent = active?.loading ? '◌' : '⌕';
+  find('address-icon').textContent = active?.loading ? '◌' : '';
   find('new-tab').disabled = state.resetting || state.tabs.length >= 12;
   for (const [id, enabled] of Object.entries({
     back: active?.back, forward: active?.forward,
@@ -87,10 +89,14 @@ function render(state) {
 
   address.disabled = state.resetting;
   reset.disabled = state.resetting;
-  find('start').hidden = Boolean(active?.url) || state.resetting;
+  const isNewTab = Boolean(active && !active.url && !state.resetting);
+  document.body.classList.toggle('new-tab', isNewTab);
+  find('start').hidden = !isNewTab;
   find('error').hidden = !active?.error;
   find('error-message').textContent = active?.error ?? '';
 }
+
+address.addEventListener('input', () => { feedback.textContent = ''; });
 
 find('address-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -115,6 +121,7 @@ for (const button of document.querySelectorAll('[data-address]')) {
 function confirmReset(visible) {
   resetView.hidden = !visible;
   reset.hidden = visible;
+  reset.setAttribute('aria-expanded', String(visible));
   (visible ? find('cancel-reset') : reset).focus();
 }
 
@@ -130,7 +137,6 @@ find('confirm-reset').addEventListener('click', async () => {
 
 if (navigator.platform.startsWith('Mac')) {
   find('address-key').textContent = '⌘ L';
-  for (const key of document.querySelectorAll('[data-mod]')) key.textContent = '⌘';
 }
 
 window.browser.onState(render);

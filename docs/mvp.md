@@ -21,7 +21,7 @@ Ini studi fitur berdasarkan dokumentasi dan proyek hulu. Tidak ada uji penggunaa
 | --- | --- |
 | Sesi sementara dan reset | Developer bisa mengulang pengujian onboarding atau login dari keadaan bersih. Data situs berbagi partisi sementara selama satu sesi. Reset menutup semua tab, memutus koneksi lama, dan membersihkan partisi. |
 | Navigasi HTTP loopback dan HTTPS | Developer langsung membuka localhost dengan port bebas, sekaligus mendapat HTTPS secara default untuk situs publik. Skema file, JavaScript, HTTP publik, URL berkredensial, dan redirect tingkat atas di luar kebijakan ditolak. |
-| Tab vertikal dan riwayat dalam tab | Judul tetap terbaca saat berpindah antara aplikasi, dokumentasi, dan fixture. Tab kosong dibuat tanpa halaman web, tab tertutup melepas WebContents, dan satu sesi menampung hingga 12 tab. |
+| Tab dan riwayat dalam tab | Judul tetap terbaca saat berpindah antara aplikasi, dokumentasi, dan fixture. Tab kosong dibuat tanpa halaman web, tab tertutup melepas WebContents, dan satu sesi menampung hingga 12 tab. |
 | DevTools native dan keyboard | Chromium sudah menyediakan konsol, Network, Elements, dan device emulator. F12 membuka DevTools dalam jendela terpisah. Keyboard juga menangani alamat dan siklus buka/tutup tab. |
 | Quick launch serta salin alamat | Akses localhost:3000, localhost:5173, dan MDN mengurangi ketikan berulang. URL dapat disalin untuk dibagikan dengan tindakan eksplisit. |
 | Pencarian dari alamat | Teks pencarian yang dikirim pengguna diteruskan ke DuckDuckGo. Tidak ada request autocomplete saat mengetik. |
@@ -30,9 +30,9 @@ Yang berada di luar iterasi ini mencakup workspace per proyek, allowlist izin, e
 
 ## Desain UI/UX
 
-Sidebar kiri berisi workspace, tab, dan kontrol sesi. Dua baris atas menangani navigasi dan perkakas developer. Ruang di bawahnya dipakai halaman web saat ada tab aktif. Tab kosong menampilkan quick launch dan pintasan. Status pemuatan terlihat di tab dan alamat. Kegagalan navigasi tetap menyisakan kontrol browser serta tombol percobaan ulang.
+Bilah bawah setinggi 56 px memuat navigasi, tab, alamat, DevTools, dan kontrol sesi. Halaman web menggunakan seluruh ruang di atasnya. Saat tab kosong, kolom alamat berpindah ke tengah bersama dua pintasan localhost. Status pemuatan terlihat di tab dan alamat. Kegagalan navigasi tetap menyisakan kontrol browser serta tombol percobaan ulang.
 
-Tema grafit dan warna mint menjaga keterbacaan kontrol utama. Judul tab diringkas dengan ellipsis, kontrol ikon punya label aksesibel, fokus keyboard terlihat, dan status tindakan seperti salin alamat diumumkan lewat area status. Reset meminta konfirmasi di sidebar agar halaman yang sedang dikerjakan tetap terlihat selama pengguna memutuskan.
+Latar gading dan aksen hijau tua membedakan tab aktif serta fokus keyboard. Judul tab diringkas dengan ellipsis, kontrol ikon punya label aksesibel, fokus keyboard terlihat, dan status tindakan seperti salin alamat diumumkan lewat area status. Reset meminta konfirmasi di bilah bawah agar halaman yang sedang dikerjakan tetap terlihat selama pengguna memutuskan.
 
 ## Privasi dan arsitektur
 
