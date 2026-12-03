@@ -1,4 +1,4 @@
-const {app, BrowserWindow, WebContentsView, session, ipcMain, clipboard, Menu} = require('electron');
+const {app, BrowserWindow, WebContentsView, session, ipcMain, clipboard, Menu, nativeImage} = require('electron');
 const {randomUUID} = require('node:crypto');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -397,8 +397,11 @@ ipcMain.handle('browser:action', (event, action, value) => {
 
 const ready = app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'lilibrowser.png'));
+  app.dock?.setIcon(icon);
   workspace = makeWorkspace();
   window = new BrowserWindow({
+    icon,
     title: 'Lilibrowser', width: 1440, height: 920, minWidth: 880, minHeight: 660,
     backgroundColor: '#f7f6f2', autoHideMenuBar: true,
     webPreferences: {
