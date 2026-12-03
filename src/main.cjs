@@ -6,12 +6,14 @@ const {canNavigate, resolveAddress} = require('./navigation.cjs');
 
 const shellPath = path.join(__dirname, 'index.html');
 const shellURL = pathToFileURL(shellPath).href;
-const tabs = new Map();
+const workspaces = new Map();
+const maxWorkspaces = 6;
+let workspace;
+let nextWorkspace = 1;
 const maxTabs = 12;
 const dockHeight = 56;
-let active;
-let browserSession;
 let window;
+let inspector;
 let resetting = false;
 
 function sendState() {
@@ -21,9 +23,13 @@ function sendState() {
 
 function snapshot() {
   return {
-    active,
+    active: workspace.active,
+    workspaceId: workspace.id,
+    workspaces: [...workspaces.values()].map(({id, name}) => ({id, name})),
+    site: currentSite(),
     resetting,
-    tabs: [...tabs.values()].map(({id, title, url, loading, error, view}) => ({
+    inspecting: Boolean(inspector && inspector.tabId === workspace.active),
+    tabs: [...workspace.tabs.values()].map(({id, title, url, loading, error, view}) => ({
       id, title, url, loading, error,
       back: view?.webContents.navigationHistory.canGoBack() ?? false,
       forward: view?.webContents.navigationHistory.canGoForward() ?? false
@@ -33,42 +39,52 @@ function snapshot() {
 
 function layout() {
   if (!window || window.isDestroyed()) return;
-  const tab = tabs.get(active);
+  const tab = workspace.tabs.get(workspace.active);
   if (!tab?.view) return;
   const [width, height] = window.getContentSize();
-  tab.view.setBounds({x: 0, y: 0, width, height: height - dockHeight});
+  const contentHeight = height - dockHeight;
+  const panelWidth = inspector ? Math.min(600, Math.round(width * 0.45)) : 0;
+  const pageWidth = width - panelWidth;
+  tab.view.setBounds({x: 0, y: 0, width: pageWidth, height: contentHeight});
+  inspector?.view.setBounds({x: pageWidth, y: 0, width: panelWidth, height: contentHeight});
 }
 
 function selectTab(id) {
-  if (!tabs.has(id)) return;
-  for (const tab of tabs.values()) tab.view?.setVisible(tab.id === id && !tab.error && !tab.pending);
-  active = id;
+  if (!workspace.tabs.has(id)) return;
+  if (inspector && inspector.tabId !== id) closeInspector();
+  for (const tab of workspace.tabs.values()) tab.view?.setVisible(tab.id === id && !tab.error && !tab.pending);
+  workspace.active = id;
+  const selected = workspace.tabs.get(id);
+  if (!selected.view && selected.url) restorePage(selected);
   layout();
   sendState();
 }
 
 function addTab() {
-  if (resetting || tabs.size >= maxTabs) return null;
+  if (resetting || workspace.tabs.size >= maxTabs) return null;
   const id = randomUUID();
-  tabs.set(id, {id, title: 'New tab', url: '', loading: false, pending: false, error: '', view: null});
+  workspace.tabs.set(id, {id, title: 'New tab', url: '', loading: false, pending: false, error: '', view: null, visitedOrigins: new Set()});
   selectTab(id);
   return id;
 }
 
 function disposeView(tab) {
   if (!tab.view) return;
-  window.contentView.removeChildView(tab.view);
-  tab.view.webContents.close({waitForBeforeUnload: false});
+  if (inspector?.tabId === tab.id) closeInspector();
+  const view = tab.view;
   tab.view = null;
+  tab.visitedOrigins.clear();
+  window.contentView.removeChildView(view);
+  view.webContents.close({waitForBeforeUnload: false});
 }
 
 function closeTab(id) {
-  const tab = tabs.get(id);
+  const tab = workspace.tabs.get(id);
   if (!tab) return;
-  const positions = [...tabs.keys()];
+  const positions = [...workspace.tabs.keys()];
   disposeView(tab);
-  tabs.delete(id);
-  if (active !== id) {
+  workspace.tabs.delete(id);
+  if (workspace.active !== id) {
     sendState();
     return;
   }
@@ -87,10 +103,34 @@ function createSession() {
   return current;
 }
 
+function makeWorkspace() {
+  const id = randomUUID();
+  const item = {id, name: 'Workspace ' + nextWorkspace++, tabs: new Map(), active: undefined, session: createSession()};
+  workspaces.set(id, item);
+  return item;
+}
+
+function switchWorkspace(id) {
+  const next = workspaces.get(id);
+  if (!next || next === workspace) return;
+  closeInspector();
+  for (const tab of workspace.tabs.values()) tab.view?.setVisible(false);
+  workspace = next;
+  if (workspace.active) selectTab(workspace.active);
+  else addTab();
+}
+
+function currentSite() {
+  const tab = workspace.tabs.get(workspace.active);
+  const url = tab?.view?.webContents.getURL();
+  if (!url || !canNavigate(url) || tab.pending || tab.error) return null;
+  return {tabId: tab.id, origin: new URL(url).origin};
+}
+
 function createView(tab) {
   const view = new WebContentsView({
     webPreferences: {
-      session: browserSession, sandbox: true, contextIsolation: true,
+      session: workspace.session, sandbox: true, contextIsolation: true,
       nodeIntegration: false, webSecurity: true, spellcheck: false,
       navigateOnDragDrop: false
     }
@@ -121,9 +161,14 @@ function createView(tab) {
     tab.url = url;
     tab.pending = false;
     tab.error = '';
-    if (active === tab.id) view.setVisible(true);
+    if (workspace.active === tab.id) view.setVisible(true);
     sendState();
   }
+  contents.on('did-frame-navigate', (_event, url) => {
+    if (tab.view !== view) return;
+    // Session storage can outlive a frame being removed or navigated away.
+    tab.visitedOrigins.add(new URL(url).origin);
+  });
   contents.on('did-navigate', updateAddress);
   contents.on('did-navigate-in-page', (event, url, isMainFrame) => {
     if (isMainFrame) updateAddress(event, url);
@@ -154,6 +199,13 @@ function fail(tab, message) {
 function navigate(tab, input) {
   const url = resolveAddress(input);
   if (!url) return {ok: false, message: 'Enter an HTTPS address, localhost port, or search terms.'};
+  loadPage(tab, url).catch(() => {
+    // did-fail-load reports main frame errors and ignores superseded requests.
+  });
+  return {ok: true};
+}
+
+function loadPage(tab, url) {
   const view = tab.view ?? createView(tab);
   tab.url = url;
   tab.title = new URL(url).hostname;
@@ -161,32 +213,135 @@ function navigate(tab, input) {
   tab.error = '';
   view.setVisible(false);
   layout();
-  view.webContents.loadURL(url).catch(() => {
-    // did-fail-load reports main frame errors and ignores superseded requests.
-  });
+  const loading = view.webContents.loadURL(url);
   sendState();
-  return {ok: true};
+  return loading;
+}
+
+async function restorePage(tab) {
+  if (!canNavigate(tab.url)) {
+    fail(tab, 'The saved page address is unavailable.');
+    return false;
+  }
+
+  const loading = loadPage(tab, tab.url);
+  const view = tab.view;
+  try {
+    await loading;
+    return true;
+  } catch {
+    if (tab.view === view && !tab.error && tab.pending && !view.webContents.isLoading()) {
+      fail(tab, 'The page could not be reloaded.');
+    }
+    return false;
+  }
 }
 
 async function resetSession() {
   resetting = true;
   sendState();
-  const previous = browserSession;
-  for (const tab of tabs.values()) disposeView(tab);
-  tabs.clear();
-  active = undefined;
-  browserSession = createSession();
+  const previous = workspace;
+  for (const tab of previous.tabs.values()) disposeView(tab);
+  workspaces.delete(previous.id);
   try {
-    await previous.closeAllConnections();
-    await previous.clearData();
+    await previous.session.closeAllConnections();
+    await previous.session.clearData();
   } finally {
     resetting = false;
-    if (window && !window.isDestroyed()) addTab();
+    if (window && !window.isDestroyed()) {
+      workspace = workspaces.values().next().value ?? makeWorkspace();
+      if (workspace.active) selectTab(workspace.active);
+      else addTab();
+    }
   }
   return {ok: true};
 }
 
+async function resetSite(expected) {
+  const site = currentSite();
+  if (!site || expected?.origin !== site.origin || expected?.tabId !== site.tabId) {
+    return {ok: false, message: 'The active site changed. Confirm the new site to continue.'};
+  }
+
+  resetting = true;
+  sendState();
+  const activeTab = workspace.tabs.get(site.tabId);
+  let reloaded = false;
+  try {
+    // Recreate affected tabs to drop session storage for embedded origins too.
+    for (const tab of workspace.tabs.values()) {
+      const committed = tab.view?.webContents.getURL();
+      const matchesPage = [committed, tab.url].some(url => url && new URL(url).origin === site.origin);
+      if (!matchesPage && !tab.visitedOrigins.has(site.origin)) continue;
+      disposeView(tab);
+      tab.error = '';
+      tab.loading = false;
+      tab.pending = false;
+    }
+    await workspace.session.clearData({
+      origins: [site.origin],
+      originMatchingMode: 'origin-in-all-contexts'
+    });
+  } finally {
+    resetting = false;
+    if (window && !window.isDestroyed()) reloaded = await restorePage(activeTab);
+  }
+  return reloaded ? {ok: true} : {ok: false, message: 'Site data cleared, but the page could not be reloaded.'};
+}
+
+function closeInspector(closeTarget = true) {
+  if (!inspector) return;
+  const {view, target, onClosed} = inspector;
+  inspector = null;
+  window.contentView.removeChildView(view);
+  if (!target.isDestroyed()) {
+    target.removeListener('devtools-closed', onClosed);
+    if (closeTarget) target.closeDevTools();
+  }
+  if (!view.webContents.isDestroyed()) view.webContents.close({waitForBeforeUnload: false});
+  layout();
+  sendState();
+}
+
+function toggleInspector() {
+  if (inspector) {
+    closeInspector();
+    return;
+  }
+  const tab = workspace.tabs.get(workspace.active);
+  const target = tab?.view?.webContents;
+  if (!target) return;
+  const view = new WebContentsView({
+    webPreferences: {
+      session: workspace.session, sandbox: true, contextIsolation: true,
+      nodeIntegration: false, spellcheck: false
+    }
+  });
+  const tools = view.webContents;
+  tools.setWindowOpenHandler(() => ({action: 'deny'}));
+  tools.on('will-navigate', event => {
+    if (!event.url.startsWith('devtools://devtools/')) event.preventDefault();
+  });
+  tools.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && handleShortcut(input)) event.preventDefault();
+  });
+  const onClosed = () => {
+    if (inspector?.view === view) closeInspector(false);
+  };
+  inspector = {tabId: tab.id, view, target, onClosed};
+  target.once('devtools-closed', onClosed);
+  tools.once('render-process-gone', () => {
+    if (inspector?.view === view) closeInspector();
+  });
+  window.contentView.addChildView(view);
+  layout();
+  target.setDevToolsWebContents(tools);
+  target.openDevTools({mode: 'detach'});
+  sendState();
+}
+
 function handleShortcut(input) {
+  if (resetting) return false;
   const primary = input.control || input.meta;
   const key = input.key.toLowerCase();
   if (primary && key === 'l') {
@@ -198,10 +353,9 @@ function handleShortcut(input) {
       window.webContents.send('browser:focus-address');
     }
   } else if (primary && key === 'w') {
-    closeTab(active);
+    closeTab(workspace.active);
   } else if (key === 'f12' || (primary && input.shift && key === 'i')) {
-    const contents = tabs.get(active)?.view?.webContents;
-    contents?.openDevTools({mode: 'detach'});
+    toggleInspector();
   } else {
     return false;
   }
@@ -215,21 +369,27 @@ ipcMain.handle('browser:action', (event, action, value) => {
   }
   if (action === 'state') return snapshot();
   if (resetting) return {ok: false, message: 'Session reset in progress.'};
-  const tab = tabs.get(active);
+  const tab = workspace.tabs.get(workspace.active);
   const contents = tab?.view?.webContents;
   switch (action) {
-    case 'add': return {ok: Boolean(addTab()), message: 'Up to 12 tabs per session.'};
+    case 'add': return {ok: Boolean(addTab()), message: 'Up to 12 tabs per workspace.'};
     case 'select': selectTab(value); break;
     case 'close': closeTab(value); break;
     case 'navigate': return tab && navigate(tab, value);
     case 'back': if (contents?.navigationHistory.canGoBack()) contents.navigationHistory.goBack(); break;
     case 'forward': if (contents?.navigationHistory.canGoForward()) contents.navigationHistory.goForward(); break;
     case 'reload':
-      if (tab?.error && tab.url) return navigate(tab, tab.url);
+      if (tab?.error && tab.url) return restorePage(tab).then(ok => ({ok, message: 'The page could not be reloaded.'}));
       contents?.reload();
       break;
-    case 'devtools': contents?.openDevTools({mode: 'detach'}); break;
+    case 'devtools': toggleInspector(); break;
     case 'copy': if (tab?.url) return clipboard.writeText(tab.url).then(() => ({ok: true})); break;
+    case 'new-workspace':
+      if (workspaces.size >= maxWorkspaces) return {ok: false, message: 'Up to 6 workspaces.'};
+      switchWorkspace(makeWorkspace().id);
+      break;
+    case 'switch-workspace': switchWorkspace(value); break;
+    case 'reset-site': return resetSite(value);
     case 'reset': return resetSession();
   }
   return {ok: true};
@@ -237,7 +397,7 @@ ipcMain.handle('browser:action', (event, action, value) => {
 
 const ready = app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
-  browserSession = createSession();
+  workspace = makeWorkspace();
   window = new BrowserWindow({
     title: 'Lilibrowser', width: 1440, height: 920, minWidth: 880, minHeight: 660,
     backgroundColor: '#f7f6f2', autoHideMenuBar: true,
@@ -254,7 +414,9 @@ const ready = app.whenReady().then(async () => {
   });
   window.on('resize', layout);
   window.on('close', () => {
-    for (const tab of tabs.values()) disposeView(tab);
+    for (const item of workspaces.values()) {
+      for (const tab of item.tabs.values()) disposeView(tab);
+    }
   });
   addTab();
   await window.loadFile(shellPath);

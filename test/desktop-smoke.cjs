@@ -3,11 +3,12 @@ const {createServer} = require('node:http');
 const {once} = require('node:events');
 const {writeFile} = require('node:fs/promises');
 const {setTimeout: delay} = require('node:timers/promises');
-const {app, clipboard} = require('electron');
+const {app, BrowserWindow, clipboard} = require('electron');
 const {ready} = require('../src/main.cjs');
 
+let blockLongPage = false;
 const server = createServer((request, response) => {
-  if (request.url === '/redirect') {
+  if (request.url === '/redirect' || (blockLongPage && request.url.startsWith('/next?q='))) {
     response.writeHead(302, {Location: 'http://example.invalid/'});
     response.end();
     return;
@@ -64,12 +65,31 @@ async function smoke() {
   assert.equal(await page.executeJavaScript('typeof require + " " + typeof window.browser'), 'undefined undefined');
   assert.equal(await page.executeJavaScript('Notification.permission'), 'denied');
   await ui('document.querySelector("#devtools").click()');
-  await waitFor(() => page.isDevToolsOpened(), 'Chromium DevTools');
-  page.closeDevTools();
+  await waitFor(() => window.contentView.children.length === 2, 'Chromium DevTools panel');
+  const inspector = window.contentView.children.at(-1);
+  assert.equal(BrowserWindow.getAllWindows().length, 1);
+  assert.equal(inspector.getBounds().height, dockTop);
+  assert.equal(inspector.getBounds().x, window.contentView.children[0].getBounds().width);
+  await waitFor(() => inspector.webContents.getURL().startsWith('devtools://'), 'DevTools frontend loaded');
+  const inspectorTarget = `(async () => {
+    const {TargetManager} = await import('./core/sdk/sdk.js');
+    const target = TargetManager.TargetManager.instance().primaryPageTarget();
+    if (!target) return null;
+    const response = await target.runtimeAgent().invoke_evaluate({expression: 'document.title', returnByValue: true});
+    return response.result?.value;
+  })()`;
+  await waitFor(async () => (await inspector.webContents.executeJavaScript(inspectorTarget)) === 'Fixture',
+    'docked DevTools attached to active local page');
+  await ui('document.querySelector("#devtools").click()');
+  await waitFor(() => window.contentView.children.length === 1, 'DevTools dock closed');
+  assert.equal(window.contentView.children[0].getBounds().width, window.getContentSize()[0]);
+  await ui('document.querySelector("#devtools").click()');
+  await waitFor(() => window.contentView.children.length === 2 &&
+    window.contentView.children.at(-1).webContents.getURL().startsWith('devtools://'), 'DevTools dock reopened');
 
   await ui('document.querySelector("#reset").click()');
   assert.equal(await ui('document.querySelector("#reset-view").hidden'), false);
-  assert.ok(await ui('document.querySelector("#confirm-reset").getBoundingClientRect().top') > dockTop);
+  assert.ok(await ui('document.querySelector("#end-workspace").getBoundingClientRect().top') > dockTop);
   await ui('document.querySelector("#cancel-reset").click()');
   assert.equal(await ui('document.querySelector("#reset-view").hidden'), true);
   assert.equal(page.getURL(), origin + '/');
@@ -91,6 +111,7 @@ async function smoke() {
   await ui('document.querySelector("#new-tab").click()');
   await waitFor(async () => (await state()).tabs.length === 2, 'new tab');
   const originalTab = (await state()).tabs[0].id;
+  assert.equal(window.contentView.children.length, 1, 'Switching tabs closes the previous tab inspector');
   await ui('document.querySelectorAll(".tab-select")[0].click()');
   await waitFor(async () => (await state()).active === originalTab, 'tab switching');
   await ui('document.querySelectorAll(".tab-close")[1].click()');
@@ -99,7 +120,7 @@ async function smoke() {
   await visit(origin + '/redirect');
   await waitFor(async () => (await state()).tabs[0].error.includes('Navigation blocked'), 'HTTP redirect blocked');
   assert.equal(page.getURL(), origin + '/next');
-  await ui('document.querySelector("#reset").click(); document.querySelector("#confirm-reset").click()');
+  await ui('document.querySelector("#reset").click(); document.querySelector("#end-workspace").click(); document.querySelector("#confirm-reset").click()');
   await waitFor(async () => {
     const fresh = await state();
     return !fresh.resetting && fresh.active !== originalTab && fresh.tabs.length === 1;
@@ -109,7 +130,93 @@ async function smoke() {
   await waitFor(async () => await pageTitle() === 'Fixture', 'page in new session');
   assert.notEqual(currentPage().session, oldSession);
   assert.deepEqual(await currentPage().session.cookies.get({url: origin}), []);
-  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, history, copy, tabs, redirect policy, session reset');
+  const adminPage = currentPage();
+  const adminWorkspace = (await state()).workspaceId;
+  await adminPage.executeJavaScript('localStorage.setItem("role", "admin")');
+  await adminPage.session.cookies.set({url: origin, name: 'role', value: 'admin'});
+
+  await ui('document.querySelector("#reset").click(); document.querySelector("#new-workspace").click()');
+  await waitFor(async () => (await state()).workspaces.length === 2, 'second workspace created');
+  const userWorkspace = (await state()).workspaceId;
+  await visit(origin + '/next');
+  await waitFor(async () => (await state()).site?.origin === origin, 'same origin in second workspace');
+  const userPage = currentPage();
+  const userSession = userPage.session;
+  const longPath = '/next?q=' + 'a'.repeat(8200);
+  await userPage.executeJavaScript('const link = document.querySelector("a"); link.href = ' +
+    JSON.stringify(longPath) + '; link.click();', true);
+  await waitFor(() => userPage.getURL() === origin + longPath, 'long URL followed from page');
+  assert.notEqual(userSession, adminPage.session);
+  assert.deepEqual(await userSession.cookies.get({url: origin}), []);
+  assert.equal(await userPage.executeJavaScript('localStorage.getItem("role")'), null);
+  await userSession.cookies.set({url: origin, name: 'role', value: 'user'});
+  await userPage.executeJavaScript('localStorage.setItem("role", "user"); sessionStorage.setItem("role", "user")');
+
+  const userTab = (await state()).active;
+  const otherOrigin = origin.replace('127.0.0.1', 'localhost');
+  await ui('document.querySelector("#new-tab").click()');
+  await waitFor(async () => (await state()).active !== userTab, 'other tab created');
+  const otherTab = (await state()).active;
+  await visit(otherOrigin + '/next');
+  await waitFor(async () => (await state()).site?.origin === otherOrigin, 'other origin in same workspace');
+  const otherPage = currentPage();
+  await otherPage.executeJavaScript('localStorage.setItem("keep", "yes")');
+  const addFrame = '(() => { const frame = document.createElement("iframe"); frame.src = ' +
+    JSON.stringify(origin + '/next') + '; document.body.append(frame); })()';
+  await otherPage.executeJavaScript(addFrame);
+  const frameURL = origin + '/next';
+  const frame = () => otherPage.mainFrame.frames.find(item => item.url === frameURL);
+  await waitFor(() => frame(), 'cross-origin iframe loaded');
+  await frame().executeJavaScript('sessionStorage.setItem("role", "embedded")');
+  await otherPage.executeJavaScript('document.querySelector("iframe").remove()');
+  await otherPage.executeJavaScript(addFrame);
+  await waitFor(() => frame(), 'iframe reinserted before reset');
+  assert.equal(await frame().executeJavaScript('sessionStorage.getItem("role")'), 'embedded');
+  await otherPage.executeJavaScript('document.querySelector("iframe").remove()');
+  await command('select', userTab);
+  await waitFor(async () => (await state()).site?.tabId === userTab, 'return to site under test');
+
+  const invalid = await command('reset-site', {origin, tabId: originalTab});
+  assert.equal(invalid.ok, false);
+  assert.equal((await userSession.cookies.get({url: origin}))[0].value, 'user');
+  await ui('document.querySelector("#reset").click(); document.querySelector("#reset-site").click()');
+  const prompt = await ui('document.querySelector("#privacy-confirmation").textContent');
+  assert.ok(prompt.includes(origin));
+  await ui('document.querySelector("#confirm-site").click()');
+  await waitFor(async () => !((await state()).resetting) && userPage.isDestroyed() && currentPage() !== otherPage &&
+    (await state()).site?.origin === origin, 'site data cleared and same tab reloaded');
+  assert.equal((await state()).active, userTab);
+  assert.deepEqual(await userSession.cookies.get({url: origin}), []);
+  assert.equal(currentPage().getURL(), origin + longPath);
+  assert.deepEqual(await currentPage().executeJavaScript('[localStorage.getItem("role"), sessionStorage.getItem("role")]'), [null, null]);
+  assert.ok(otherPage.isDestroyed(), 'Tab that previously embedded the site gets a fresh sessionStorage namespace');
+  await command('select', otherTab);
+  await waitFor(async () => (await state()).site?.origin === otherOrigin, 'embedding tab reopened');
+  const reopened = currentPage();
+  assert.equal(await reopened.executeJavaScript('localStorage.getItem("keep")'), 'yes');
+  await reopened.executeJavaScript(addFrame);
+  const reopenedFrame = () => reopened.mainFrame.frames.find(item => item.url === frameURL);
+  await waitFor(() => reopenedFrame(), 'iframe reopened');
+  assert.equal(await reopenedFrame().executeJavaScript('sessionStorage.getItem("role")'), null);
+
+  await command('select', userTab);
+  blockLongPage = true;
+  const failedReload = await command('reset-site', (await state()).site);
+  assert.equal(failedReload.ok, false);
+  assert.match(failedReload.message, /could not be reloaded/);
+  assert.match((await state()).tabs.find(tab => tab.id === userTab).error, /Navigation blocked/);
+  blockLongPage = false;
+  assert.equal((await command('reload')).ok, true);
+  assert.equal((await state()).tabs.find(tab => tab.id === userTab).url, origin + longPath);
+
+  await ui('document.querySelector("#reset").click();' +
+    'const picker = document.querySelector("#workspace-select"); picker.value = ' + JSON.stringify(adminWorkspace) +
+    '; picker.dispatchEvent(new Event("change"));');
+  await waitFor(async () => (await state()).workspaceId === adminWorkspace, 'return to admin workspace');
+  assert.equal((await adminPage.session.cookies.get({url: origin, name: 'role'}))[0].value, 'admin');
+  assert.equal(await adminPage.executeJavaScript('localStorage.getItem("role")'), 'admin');
+  assert.notEqual(adminWorkspace, userWorkspace);
+  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, history, copy, tabs, redirect policy, workspace isolation and site reset');
 }
 
 smoke().then(

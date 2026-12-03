@@ -45,12 +45,18 @@
       <div id="feedback" role="status" aria-live="polite"></div>
     </div>
     <div class="tools">
-      <button id="devtools" title="Open DevTools (F12)" disabled>DevTools</button>
+      <button id="devtools" title="Toggle DevTools (F12)" aria-pressed="false" disabled>DevTools</button>
       <button id="reset" title="Private session options" aria-label="Private session options" aria-expanded="false" aria-controls="reset-view"><span class="lock" aria-hidden="true"></span>Private</button>
-      <div id="reset-view" role="group" aria-label="End private session and discard site data" hidden>
-        <span>Discard site data?</span>
-        <button id="confirm-reset">End session</button>
-        <button id="cancel-reset">Cancel</button>
+      <div id="reset-view" role="group" aria-label="Private workspace controls" hidden>
+        <label for="workspace-select">Private workspace</label>
+        <select id="workspace-select"></select>
+        <button id="new-workspace">New workspace</button>
+        <button id="reset-site">Clear site data</button>
+        <button id="end-workspace">End workspace</button>
+        <span id="privacy-confirmation" hidden></span>
+        <button id="confirm-site" hidden>Clear &amp; reload</button>
+        <button id="confirm-reset" hidden>End workspace</button>
+        <button id="cancel-reset">Close</button>
       </div>
     </div>
   </footer>

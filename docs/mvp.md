@@ -19,14 +19,14 @@ Ini studi fitur berdasarkan dokumentasi dan proyek hulu. Tidak ada uji penggunaa
 
 | Fitur | Alasan dan kriteria penerimaan |
 | --- | --- |
-| Sesi sementara dan reset | Developer bisa mengulang pengujian onboarding atau login dari keadaan bersih. Data situs berbagi partisi sementara selama satu sesi. Reset menutup semua tab, memutus koneksi lama, dan membersihkan partisi. |
+| Sesi sementara dan reset | Developer bisa mengulang pengujian onboarding atau login dari keadaan bersih. Setiap workspace memakai partisi sementara sendiri. End workspace menutup tab dan membersihkan partisi aktif. Clear site data menghapus penyimpanan untuk origin aktif dan memuat ulang tabnya, dengan cookie mengikuti aturan cakupan domain Chromium. |
 | Navigasi HTTP loopback dan HTTPS | Developer langsung membuka localhost dengan port bebas, sekaligus mendapat HTTPS secara default untuk situs publik. Skema file, JavaScript, HTTP publik, URL berkredensial, dan redirect tingkat atas di luar kebijakan ditolak. |
 | Tab dan riwayat dalam tab | Judul tetap terbaca saat berpindah antara aplikasi, dokumentasi, dan fixture. Tab kosong dibuat tanpa halaman web, tab tertutup melepas WebContents, dan satu sesi menampung hingga 12 tab. |
-| DevTools native dan keyboard | Chromium sudah menyediakan konsol, Network, Elements, dan device emulator. F12 membuka DevTools dalam jendela terpisah. Keyboard juga menangani alamat dan siklus buka/tutup tab. |
+| DevTools native dan keyboard | Chromium sudah menyediakan konsol, Network, Elements, dan device emulator. F12 membuka DevTools dalam panel kanan di dalam jendela browser. Keyboard juga menangani alamat dan siklus buka/tutup tab. |
 | Quick launch serta salin alamat | Akses localhost:3000, localhost:5173, dan MDN mengurangi ketikan berulang. URL dapat disalin untuk dibagikan dengan tindakan eksplisit. |
 | Pencarian dari alamat | Teks pencarian yang dikirim pengguna diteruskan ke DuckDuckGo. Tidak ada request autocomplete saat mengetik. |
 
-Yang berada di luar iterasi ini mencakup workspace per proyek, allowlist izin, ekstensi, pemblokiran tracker, unduhan, popup login, ekspor HAR khusus, dan sync. Workspace terpisah paling bernilai untuk menguji beberapa akun paralel. Pertimbangkan setelah isolasi, reset, dan batas sumber daya teruji. Pemeriksaan sertifikat tetap mengikuti Chromium. Login yang membutuhkan popup dan perangkat yang membutuhkan izin bisa gagal dengan kebijakan MVP.
+Yang berada di luar iterasi ini mencakup nama workspace yang bisa diedit, allowlist izin, ekstensi, pemblokiran tracker, unduhan, popup login, ekspor HAR khusus, dan sync. Pemeriksaan sertifikat tetap mengikuti Chromium. Login yang membutuhkan popup dan perangkat yang membutuhkan izin bisa gagal dengan kebijakan MVP.
 
 ## Desain UI/UX
 

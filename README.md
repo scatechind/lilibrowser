@@ -14,9 +14,11 @@ npm start
 Electron mengunduh runtime resmi saat pertama kali dipanggil. Pada Linux, gunakan konfigurasi sandbox Chromium yang didukung oleh distribusi. Jika sandbox gagal diinisialisasi, selesaikan prasyarat OS sebelum membuka situs.
 
 - Gunakan pintasan **localhost:3000**, **localhost:5173**, atau ketik port lain di bilah alamat. Aplikasi dev perlu berjalan di mesin yang sama dengan Lilibrowser.
-- Gunakan **DevTools** atau **F12** pada tab berisi halaman untuk membuka Chromium DevTools.
+- Gunakan **DevTools** atau **F12** pada tab berisi halaman untuk membuka atau menutup Chromium DevTools di panel kanan. Panel menutup saat pindah tab atau workspace.
 - **Ctrl/⌘+L** memilih alamat, **Ctrl/⌘+T** membuat tab, dan **Ctrl/⌘+W** menutup tab.
-- Buka **Private** di bilah bawah. **End session** menutup seluruh tab, menghapus data sesi, dan membuka tab kosong dengan partisi baru.
+- Buka **Private → New workspace** untuk memulai sesi yang terisolasi. Pilih workspace dari daftar di menu yang sama. Maksimal enam workspace sementara dengan 12 tab per workspace.
+- **Private → Clear site data** menampilkan origin untuk dikonfirmasi, lalu membersihkan penyimpanan situs dan memuat ulang tab aktif. Cookie mengikuti cakupan domain Chromium, termasuk cookie yang dipakai bersama oleh beberapa port atau subdomain. Tab yang pernah memuat origin tersebut, termasuk di iframe, dibuat ulang saat dipilih kembali. Riwayat navigasi dan penyimpanan sementara per tab dimulai ulang untuk tab yang dibuat ulang.
+- **Private → End workspace** menutup tab dan menghapus data workspace aktif. Workspace lain tetap tersedia.
 
 ## Pemeriksaan
 

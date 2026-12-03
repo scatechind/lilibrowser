@@ -4,6 +4,10 @@ const tabList = find('tabs');
 const feedback = find('feedback');
 const reset = find('reset');
 const resetView = find('reset-view');
+const workspaceSelect = find('workspace-select');
+let site;
+let confirmation;
+const workspaceActions = ['workspace-select', 'new-workspace', 'reset-site', 'end-workspace'];
 const tabItems = new Map();
 let displayedTab;
 let displayedURL;
@@ -87,8 +91,21 @@ function render(state) {
     reload: active?.url, copy: active?.url, devtools: active?.url
   })) find(id).disabled = !enabled;
 
+  find('devtools').setAttribute('aria-pressed', String(state.inspecting));
   address.disabled = state.resetting;
   reset.disabled = state.resetting;
+  site = state.site;
+  for (const {id, name} of state.workspaces) {
+    if (![...workspaceSelect.options].some(option => option.value === id)) {
+      workspaceSelect.add(new Option(name, id));
+    }
+  }
+  for (const option of [...workspaceSelect.options]) {
+    if (!state.workspaces.some(item => item.id === option.value)) option.remove();
+  }
+  workspaceSelect.value = state.workspaceId;
+  find('new-workspace').disabled = state.workspaces.length >= 6;
+  find('reset-site').disabled = !site;
   const isNewTab = Boolean(active && !active.url && !state.resetting);
   document.body.classList.toggle('new-tab', isNewTab);
   find('start').hidden = !isNewTab;
@@ -118,21 +135,63 @@ for (const button of document.querySelectorAll('[data-address]')) {
   button.addEventListener('click', () => action('navigate', button.dataset.address));
 }
 
-function confirmReset(visible) {
-  resetView.hidden = !visible;
-  reset.hidden = visible;
-  reset.setAttribute('aria-expanded', String(visible));
-  (visible ? find('cancel-reset') : reset).focus();
+function updateConfirmation(mode) {
+  confirmation = mode === 'site' ? site : null;
+  for (const id of workspaceActions) find(id).hidden = Boolean(mode);
+  workspaceSelect.labels[0].hidden = Boolean(mode);
+  const message = find('privacy-confirmation');
+  message.hidden = !mode;
+  message.textContent = mode === 'site'
+    ? 'Clear data for ' + confirmation.origin + '?'
+    : 'Close all tabs and discard data in this workspace?';
+  find('confirm-site').hidden = mode !== 'site';
+  find('confirm-reset').hidden = mode !== 'workspace';
+  find('cancel-reset').textContent = mode ? 'Cancel' : 'Close';
 }
 
-reset.addEventListener('click', () => confirmReset(true));
-find('cancel-reset').addEventListener('click', () => confirmReset(false));
-find('confirm-reset').addEventListener('click', async () => {
-  confirmReset(false);
-  if ((await action('reset'))?.ok) {
-    focusAddress();
-    notify('New private session started');
+function showPrivacy(visible) {
+  updateConfirmation(null);
+  resetView.hidden = !visible;
+  reset.setAttribute('aria-expanded', String(visible));
+  for (const selector of ['.navigation', '.tabs', '.address-slot', '#devtools', '#reset']) {
+    document.querySelector(selector).inert = visible;
   }
+  (visible ? workspaceSelect : reset).focus();
+}
+
+reset.addEventListener('click', () => showPrivacy(true));
+find('cancel-reset').addEventListener('click', () => showPrivacy(false));
+resetView.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    showPrivacy(false);
+  }
+});
+workspaceSelect.addEventListener('change', async () => {
+  await action('switch-workspace', workspaceSelect.value);
+  showPrivacy(false);
+});
+find('new-workspace').addEventListener('click', async () => {
+  showPrivacy(false);
+  if ((await action('new-workspace'))?.ok) focusAddress();
+});
+find('reset-site').addEventListener('click', () => {
+  if (!site) return;
+  updateConfirmation('site');
+  find('cancel-reset').focus();
+});
+find('end-workspace').addEventListener('click', () => {
+  updateConfirmation('workspace');
+  find('cancel-reset').focus();
+});
+find('confirm-site').addEventListener('click', async () => {
+  const expected = confirmation;
+  showPrivacy(false);
+  if ((await action('reset-site', expected))?.ok) notify('Site data cleared');
+});
+find('confirm-reset').addEventListener('click', async () => {
+  showPrivacy(false);
+  if ((await action('reset'))?.ok) notify('Workspace ended');
 });
 
 if (navigator.platform.startsWith('Mac')) {
