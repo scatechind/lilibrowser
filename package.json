@@ -1,0 +1,16 @@
+{
+  "name": "lilibrowser",
+  "version": "0.1.0",
+  "description": "A local-first desktop browser for developers",
+  "private": true,
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "check": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/ui.js && npm test",
+    "smoke": "electron test/desktop-smoke.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.6.0"
+  }
+}
