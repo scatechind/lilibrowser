@@ -13,6 +13,10 @@ const viewportSize = find('viewport-size');
 const viewportWidth = find('viewport-width');
 const viewportHeight = find('viewport-height');
 const divider = find('inspector-divider');
+const splitView = find('split-view');
+const splitToggle = find('split-toggle');
+const paneNames = ['left', 'right'];
+let splitTabs;
 let viewport;
 let dividerPosition;
 const renameForm = find('rename-form');
@@ -69,6 +73,31 @@ function newTabItem(tab) {
   });
   tabList.append(row);
   return {row, select, icon, title, close};
+}
+
+function renderSplit(state) {
+  splitTabs = state.split;
+  splitView.hidden = !splitTabs;
+  splitToggle.disabled = state.resetting;
+  splitToggle.setAttribute('aria-pressed', String(Boolean(splitTabs)));
+  splitToggle.title = splitTabs ? 'Exit Split View' : 'Show two tabs side by side';
+  document.body.classList.toggle('split-mode', Boolean(splitTabs));
+  if (!splitTabs) return;
+
+  splitView.style.setProperty('--split-width', state.splitWidth + 'px');
+  for (const [index, side] of paneNames.entries()) {
+    const tab = state.tabs.find(item => item.id === splitTabs[index]);
+    const heading = find('split-' + side);
+    const message = find('split-' + side + '-message');
+    heading.textContent = tab?.title ?? 'New tab';
+    heading.setAttribute('aria-label', side + ' pane: ' + heading.textContent);
+    heading.setAttribute('aria-pressed', String(tab?.id === state.active));
+    const emptyText = !tab?.url
+      ? 'Select this pane and enter an address.'
+      : tab.error ? tab.error : tab.pending ? 'Loading…' : !tab.hasPage ? 'Select this pane to reload.' : '';
+    message.hidden = !emptyText;
+    message.textContent = emptyText;
+  }
 }
 
 function render(state) {
@@ -155,10 +184,11 @@ function render(state) {
   reset.title = 'Private workspace · ' + workspaceSelect.selectedOptions[0]?.textContent;
   find('new-workspace').disabled = state.workspaces.length >= 6;
   find('reset-site').disabled = !site;
-  const isNewTab = Boolean(active && !active.url && !state.resetting);
+  renderSplit(state);
+  const isNewTab = Boolean(active && !active.url && !state.resetting && !splitTabs);
   document.body.classList.toggle('new-tab', isNewTab);
   find('start').hidden = !isNewTab;
-  find('error').hidden = !active?.error;
+  find('error').hidden = Boolean(splitTabs) || !active?.error;
   find('error-message').textContent = active?.error ?? '';
 }
 
@@ -199,6 +229,14 @@ findBar.addEventListener('keydown', event => {
   }
 });
 
+splitToggle.addEventListener('click', () => action('toggle-split'));
+for (const [index, side] of paneNames.entries()) {
+  find('split-' + side).addEventListener('click', async () => {
+    if (!splitTabs) return;
+    const result = await action('select', splitTabs[index]);
+    if (result?.ok && !address.value) focusAddress();
+  });
+}
 find('responsive').addEventListener('click', () => action('set-viewport', viewport ? null : {width: 360, height: 800}));
 viewportSize.addEventListener('change', () => {
   if (viewportSize.value === 'custom') {
@@ -273,7 +311,7 @@ function showPrivacy(visible) {
   renameId = undefined;
   renameError.textContent = '';
   reset.setAttribute('aria-expanded', String(visible));
-  for (const selector of ['.navigation', '.tabs', '.address-slot', '#authenticator', '#find-page', '#devtools', '#responsive', '#responsive-bar', '#inspector-divider', '#reset']) {
+  for (const selector of ['.navigation', '.tabs', '.address-slot', '#authenticator', '#find-page', '#devtools', '#split-toggle', '#split-view', '#responsive', '#responsive-bar', '#inspector-divider', '#reset']) {
     document.querySelector(selector).inert = visible;
   }
   (visible ? workspaceSelect : reset).focus();

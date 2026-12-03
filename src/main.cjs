@@ -14,6 +14,8 @@ let nextWorkspace = 1;
 const maxTabs = 12;
 const dockHeight = 56;
 const responsiveBarHeight = 40;
+const splitBarHeight = 34;
+const splitGap = 4;
 const dividerWidth = 10;
 const minPaneWidth = 300;
 let inspectorWidth;
@@ -31,6 +33,8 @@ function snapshot() {
   return {
     active: workspace.active,
     workspaceId: workspace.id,
+    split: workspace.split,
+    splitWidth: workspace.split ? pageAreaWidth() : null,
     workspaces: [...workspaces.values()].map(({id, name}) => ({id, name})),
     site: currentSite(),
     resetting,
@@ -38,37 +42,54 @@ function snapshot() {
     inspecting: Boolean(inspector && inspector.tabId === workspace.active),
     divider: inspector ? inspector.view.getBounds().x - dividerWidth : null,
     viewport: workspace.tabs.get(workspace.active)?.viewport ?? null,
-    tabs: [...workspace.tabs.values()].map(({id, title, url, loading, error, view}) => ({
-      id, title, url, loading, error,
+    tabs: [...workspace.tabs.values()].map(({id, title, url, loading, pending, error, view}) => ({
+      id, title, url, loading, pending, error, hasPage: Boolean(view),
       back: view?.webContents.navigationHistory.canGoBack() ?? false,
       forward: view?.webContents.navigationHistory.canGoForward() ?? false
     }))
   };
 }
 
+function pageAreaWidth() {
+  const [width] = window.getContentSize();
+  if (!inspector) return width;
+  const panelWidth = Math.max(minPaneWidth, Math.min(width - minPaneWidth - dividerWidth,
+    inspectorWidth ?? Math.min(600, Math.round(width * 0.45))));
+  return width - panelWidth - dividerWidth;
+}
+
 function layout() {
   if (!window || window.isDestroyed()) return;
-  const tab = workspace.tabs.get(workspace.active);
-  if (!tab?.view) return;
   const [width, height] = window.getContentSize();
-  const top = tab.viewport ? responsiveBarHeight : 0;
+  const activeTab = workspace.tabs.get(workspace.active);
+  const top = (activeTab?.viewport ? responsiveBarHeight : 0) + (workspace.split ? splitBarHeight : 0);
   const contentHeight = height - dockHeight - top;
-  const panelWidth = inspector
-    ? Math.max(minPaneWidth, Math.min(width - minPaneWidth - dividerWidth,
-      inspectorWidth ?? Math.min(600, Math.round(width * 0.45))))
-    : 0;
-  const pageWidth = inspector ? width - panelWidth - dividerWidth : width;
-  inspector?.view.setBounds({x: pageWidth + dividerWidth, y: top, width: panelWidth, height: contentHeight});
+  const pageWidth = pageAreaWidth();
+  inspector?.view.setBounds({
+    x: pageWidth + dividerWidth, y: top, width: width - pageWidth - dividerWidth, height: contentHeight
+  });
 
+  if (!workspace.split) {
+    layoutPage(activeTab, 0, top, pageWidth, contentHeight);
+    return;
+  }
+  const [left, right] = workspace.split;
+  const leftWidth = Math.floor((pageWidth - splitGap) / 2);
+  layoutPage(workspace.tabs.get(left), 0, top, leftWidth, contentHeight);
+  layoutPage(workspace.tabs.get(right), leftWidth + splitGap, top, pageWidth - leftWidth - splitGap, contentHeight);
+}
+
+function layoutPage(tab, x, top, pageWidth, contentHeight) {
+  if (!tab?.view) return;
   if (!tab.viewport) {
-    tab.view.setBounds({x: 0, y: top, width: pageWidth, height: contentHeight});
+    tab.view.setBounds({x, y: top, width: pageWidth, height: contentHeight});
     return;
   }
   const scale = Math.min(1, pageWidth / tab.viewport.width, contentHeight / tab.viewport.height);
   const previewWidth = Math.ceil(tab.viewport.width * scale);
   const previewHeight = Math.ceil(tab.viewport.height * scale);
   tab.view.setBounds({
-    x: Math.floor((pageWidth - previewWidth) / 2),
+    x: x + Math.floor((pageWidth - previewWidth) / 2),
     y: top + Math.floor((contentHeight - previewHeight) / 2),
     width: previewWidth,
     height: previewHeight
@@ -80,24 +101,59 @@ function layout() {
   });
 }
 
+function isDisplayed(id) {
+  return workspace.split ? workspace.split.includes(id) : workspace.active === id;
+}
+
+function updatePageVisibility() {
+  for (const tab of workspace.tabs.values()) {
+    tab.view?.setVisible(isDisplayed(tab.id) && !tab.error && !tab.pending);
+  }
+}
+
 function selectTab(id) {
-  if (!workspace.tabs.has(id)) return;
+  const selected = workspace.tabs.get(id);
+  if (!selected) return;
   if (id !== workspace.active) closeFind();
   if (inspector && inspector.tabId !== id) closeInspector();
-  for (const tab of workspace.tabs.values()) tab.view?.setVisible(tab.id === id && !tab.error && !tab.pending);
+  if (workspace.split && !workspace.split.includes(id)) {
+    const index = workspace.split.indexOf(workspace.active);
+    workspace.split[index] = id;
+  }
   workspace.active = id;
-  const selected = workspace.tabs.get(id);
+  updatePageVisibility();
   if (!selected.view && selected.url) restorePage(selected);
   layout();
   sendState();
 }
 
-function addTab() {
+function addTab(select = true) {
   if (resetting || workspace.tabs.size >= maxTabs) return null;
   const id = randomUUID();
   workspace.tabs.set(id, {id, title: 'New tab', url: '', loading: false, pending: false, error: '', view: null, visitedOrigins: new Set(), viewport: null});
-  selectTab(id);
+  if (select) selectTab(id);
   return id;
+}
+
+function toggleSplit() {
+  if (workspace.split) {
+    workspace.split = null;
+    selectTab(workspace.active);
+    return {ok: true};
+  }
+  const active = workspace.active;
+  const ids = [...workspace.tabs.keys()];
+  const index = ids.indexOf(active);
+  const partner = ids[index + 1] ?? ids[index - 1] ?? addTab(false);
+  if (!partner) return {ok: false, message: 'Open a tab before starting Split View.'};
+  workspace.split = [active, partner];
+  const second = workspace.tabs.get(partner);
+  selectTab(second.url ? active : partner);
+  if (!second.url) {
+    window.webContents.focus();
+    window.webContents.send('browser:focus-address');
+  }
+  return {ok: true};
 }
 
 function disposeView(tab) {
@@ -115,8 +171,14 @@ function closeTab(id) {
   const tab = workspace.tabs.get(id);
   if (!tab) return;
   const positions = [...workspace.tabs.keys()];
+  const partner = workspace.split?.includes(id) ? workspace.split.find(member => member !== id) : null;
+  if (partner) workspace.split = null;
   disposeView(tab);
   workspace.tabs.delete(id);
+  if (partner) {
+    selectTab(partner);
+    return;
+  }
   if (workspace.active !== id) {
     sendState();
     return;
@@ -142,7 +204,7 @@ function makeWorkspace() {
   do {
     name = 'Workspace ' + nextWorkspace++;
   } while (workspaceNameInUse(name));
-  const item = {id, name, tabs: new Map(), active: undefined, session: createSession()};
+  const item = {id, name, tabs: new Map(), active: undefined, split: null, session: createSession()};
   workspaces.set(id, item);
   return item;
 }
@@ -196,7 +258,8 @@ function createView(tab) {
   const contents = view.webContents;
   contents.setWindowOpenHandler(() => ({action: 'deny'}));
   contents.on('context-menu', (_event, {x, y}) => {
-    if (workspace.active !== tab.id || resetting) return;
+    if (!isDisplayed(tab.id) || resetting) return;
+    if (workspace.active !== tab.id) selectTab(tab.id);
     Menu.buildFromTemplate([{
       label: 'Inspect element',
       click: () => {
@@ -227,7 +290,7 @@ function createView(tab) {
     tab.url = url;
     tab.pending = false;
     tab.error = '';
-    if (workspace.active === tab.id) view.setVisible(true);
+    if (isDisplayed(tab.id)) view.setVisible(true);
     sendState();
   }
   contents.on('did-frame-navigate', (_event, url) => {
@@ -256,8 +319,16 @@ function createView(tab) {
     if (isMainFrame && code !== -3) fail(tab, description);
   });
   contents.on('render-process-gone', () => fail(tab, 'The page process stopped. Reload to try again.'));
+  const activatePane = () => {
+    if (!resetting && tab.view === view && isDisplayed(tab.id) && workspace.active !== tab.id) selectTab(tab.id);
+  };
+  contents.on('focus', activatePane);
+  contents.on('before-mouse-event', (_event, input) => {
+    if (input.type === 'mouseDown') activatePane();
+  });
   contents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
+    activatePane();
     if (handleShortcut(input)) event.preventDefault();
   });
   return view;
@@ -553,6 +624,7 @@ ipcMain.handle('browser:action', (event, action, value) => {
     case 'forward': moveHistory(tab, action); break;
     case 'reload': return reloadTab(tab);
     case 'devtools': toggleInspector(); break;
+    case 'toggle-split': return toggleSplit();
     case 'authenticator': openAuthenticator(window); break;
     case 'open-find': openFind(tab); break;
     case 'close-find': closeFind(); break;
@@ -604,7 +676,7 @@ const ready = app.whenReady().then(async () => {
   });
   window.on('resize', () => {
     layout();
-    if (inspector) sendState();
+    if (inspector || workspace.split) sendState();
   });
   window.on('close', () => {
     for (const item of workspaces.values()) {

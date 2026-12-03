@@ -39,6 +39,18 @@
     <button type="submit">Apply</button>
     <button type="button" id="rotate-viewport">Rotate</button>
   </form>
+  <section id="split-view" aria-label="Split View" hidden>
+    <div id="split-panes">
+      <div class="split-pane">
+        <button id="split-left" class="split-heading" type="button" aria-pressed="false">Left pane</button>
+        <div class="split-message" id="split-left-message" hidden></div>
+      </div>
+      <div class="split-pane">
+        <button id="split-right" class="split-heading" type="button" aria-pressed="false">Right pane</button>
+        <div class="split-message" id="split-right-message" hidden></div>
+      </div>
+    </div>
+  </section>
   <div id="inspector-divider" role="separator" aria-label="Resize DevTools" aria-orientation="vertical"
        tabindex="0" hidden></div>
   <footer class="dock" aria-label="Browser controls">
@@ -64,6 +76,7 @@
     <div class="tools">
       <button id="authenticator" title="Open authenticator">2FA</button>
       <button id="find-page" title="Find in page (Ctrl / ⌘ + F)" disabled>Find</button>
+      <button id="split-toggle" aria-pressed="false">Split View</button>
       <button id="responsive" aria-pressed="false" disabled>Responsive</button>
       <button id="devtools" title="Toggle DevTools (F12)" aria-pressed="false" disabled>DevTools</button>
       <button id="reset" title="Private session options" aria-label="Private session options" aria-expanded="false" aria-controls="reset-view"><span class="lock" aria-hidden="true"></span>Private</button>

@@ -384,7 +384,54 @@ async function smoke() {
   assert.equal((await adminPage.session.cookies.get({url: origin, name: 'role'}))[0].value, 'admin');
   assert.equal(await adminPage.executeJavaScript('localStorage.getItem("role")'), 'admin');
   assert.notEqual(adminWorkspace, userWorkspace);
-  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, find in page, history, shortcuts, copy, tabs, redirect policy, workspace isolation and site reset');
+  await ui('document.querySelector("#split-toggle").click()');
+  await waitFor(async () => (await state()).split?.length === 2, 'split opened with a new tab');
+  const [leftId, rightId] = (await state()).split;
+  assert.equal(leftId, adminState.active);
+  assert.equal((await state()).active, rightId);
+  await waitFor(() => ui('document.activeElement.id === "address"'), 'address focused for blank pane');
+  await visit(devOrigin + '/next');
+  await waitFor(async () => (await state()).site?.origin === devOrigin, 'right pane showing second URL');
+  const leftView = window.contentView.children.find(view => view.webContents === adminPage);
+  const rightView = window.contentView.children.find(view => view.webContents.getURL() === devOrigin + '/next');
+  assert.ok(leftView.getVisible() && rightView.getVisible());
+  const leftBounds = leftView.getBounds();
+  const rightBounds = rightView.getBounds();
+  assert.equal(leftBounds.x, 0);
+  assert.equal(rightBounds.x, leftBounds.width + 4);
+  assert.equal(rightBounds.x + rightBounds.width, window.getContentSize()[0]);
+  assert.equal(leftBounds.y, 34);
+  assert.equal(rightBounds.y, leftBounds.y);
+  assert.equal(rightView.webContents.session, adminPage.session);
+
+  leftView.webContents.sendInputEvent({type: 'mouseDown', x: 100, y: 100, button: 'left', clickCount: 1});
+  leftView.webContents.sendInputEvent({type: 'mouseUp', x: 100, y: 100, button: 'left', clickCount: 1});
+  await waitFor(async () => (await state()).active === leftId, 'clicking the left page activates its pane');
+  await ui('document.querySelector("#split-right").click()');
+  await waitFor(async () => (await state()).active === rightId, 'right heading activates right pane');
+  await ui('document.querySelector("#split-left").click()');
+  await waitFor(async () => (await state()).active === leftId, 'left heading activates left pane');
+  assert.equal(await ui('document.querySelector("#address").value'), origin + '/next');
+  await ui('document.querySelector("#devtools").click()');
+  await waitFor(async () => (await state()).inspecting, 'DevTools opened for the active split pane');
+  assert.ok(leftView.getVisible() && rightView.getVisible());
+  await command('switch-workspace', userWorkspace);
+  assert.ok(!leftView.getVisible() && !rightView.getVisible());
+  assert.equal((await state()).split, null);
+  await command('switch-workspace', adminWorkspace);
+  assert.deepEqual((await state()).split, [leftId, rightId]);
+  assert.ok(leftView.getVisible() && rightView.getVisible());
+
+  await ui('document.querySelector("#split-toggle").click()');
+  await waitFor(async () => (await state()).split === null, 'split exited');
+  assert.equal((await state()).tabs.length, 2);
+  assert.ok(leftView.getVisible() && !rightView.getVisible());
+  await command('toggle-split');
+  await command('close', leftId);
+  assert.equal((await state()).split, null);
+  assert.equal((await state()).active, rightId);
+  assert.equal(rightView.getBounds().width, window.getContentSize()[0]);
+  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, find in page, history, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
 }
 
 smoke().then(

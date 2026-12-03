@@ -34,6 +34,7 @@ Electron mengunduh runtime resmi saat pertama kali dipanggil. Pada Linux, gunaka
 
 - Gunakan pintasan **localhost:3000**, **localhost:5173**, atau ketik port lain di bilah alamat. Untuk server di perangkat lain, ketik alamat lengkap seperti `http://192.168.1.10:3000`. Untuk nama domain biasa tanpa skema, Lilibrowser mencoba HTTPS.
 - Gunakan **DevTools** atau **F12** pada tab berisi halaman untuk membuka atau menutup Chromium DevTools di panel kanan. Klik kanan halaman lalu pilih **Inspect element** untuk menyorot elemen. Geser pembatas panel atau fokuskan pembatas dan gunakan tombol panah. Panel menutup saat pindah tab atau workspace.
+- Klik **Split View** untuk menampilkan dua tab di workspace yang sama. Jika baru ada satu tab, Lilibrowser membuat tab kosong di pane kanan. Klik judul pane untuk memilih target bilah alamat dan DevTools. Memilih tab lain mengganti isi pane aktif. Klik **Split View** lagi untuk kembali ke satu pane tanpa menutup tab.
 - Klik **Responsive** untuk menguji viewport per tab. Pilih preset atau masukkan lebar dan tinggi, lalu klik **Apply**. Gunakan **Rotate** untuk menukar dimensinya. Pratinjau menyesuaikan ruang yang tersedia dan tetap memakai ukuran CSS yang dipilih.
 - Ketik kata kunci di bilah alamat untuk mencari di web lewat DuckDuckGo. Untuk mencari teks di halaman aktif, klik **Find** atau tekan **Ctrl/⌘+F**. Gunakan **Enter** untuk hasil berikutnya, **Shift+Enter** untuk sebelumnya, dan **Esc** untuk menutup.
 - **Ctrl/⌘+L** memilih alamat, **Ctrl/⌘+T** membuat tab, dan **Ctrl/⌘+W** menutup tab.
