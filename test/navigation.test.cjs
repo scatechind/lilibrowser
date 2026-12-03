@@ -9,18 +9,25 @@ test('addresses prefer HTTPS and preserve loopback ports', () => {
   assert.equal(resolveAddress('127.0.0.1:8080'), 'http://127.0.0.1:8080');
 });
 
+test('explicit HTTP accepts public hosts, LAN addresses, and dev hostnames', () => {
+  for (const url of ['http://example.org', 'http://192.168.0.1:8080', 'http://app.test', 'http://devbox:3000']) {
+    assert.equal(canNavigate(url), true, url);
+    assert.equal(resolveAddress(url), url);
+  }
+  assert.equal(resolveAddress('192.168.0.1:8080'), 'https://192.168.0.1:8080');
+});
+
 test('search safely encodes query delimiters', () => {
   const result = new URL(resolveAddress('node streams & backpressure'));
   assert.equal(result.origin, 'https://duckduckgo.com');
   assert.equal(result.searchParams.get('q'), 'node streams & backpressure');
 });
 
-test('rejects local files, script URLs, unsafe origins, and credentials', () => {
+test('rejects local files, non-web schemes, credentials, and malformed URLs', () => {
   for (const url of [
     'file:///etc/passwd', 'javascript:alert(1)', 'data:text/plain,local',
-    'http://example.org', 'https://user:password@example.org',
-    'http://localhost.example.org:3000', 'http://localhost@evil.example',
-    'http://192.168.0.1', 'https://[invalid', 'https://example.org:99999'
+    'https://user:password@example.org', 'ftp://example.org',
+    'http://localhost@evil.example', 'https://[invalid', 'https://example.org:99999'
   ]) {
     assert.equal(canNavigate(url), false, url);
     assert.equal(resolveAddress(url), null, url);

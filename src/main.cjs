@@ -3,6 +3,7 @@ const {randomUUID} = require('node:crypto');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {canNavigate, resolveAddress} = require('./navigation.cjs');
+const {openAuthenticator} = require('./authenticator.cjs');
 
 const shellPath = path.join(__dirname, 'index.html');
 const shellURL = pathToFileURL(shellPath).href;
@@ -18,6 +19,7 @@ const minPaneWidth = 300;
 let inspectorWidth;
 let window;
 let inspector;
+let pageFind;
 let resetting = false;
 
 function sendState() {
@@ -32,6 +34,7 @@ function snapshot() {
     workspaces: [...workspaces.values()].map(({id, name}) => ({id, name})),
     site: currentSite(),
     resetting,
+    find: pageFind ? {count: pageFind.count, current: pageFind.current} : null,
     inspecting: Boolean(inspector && inspector.tabId === workspace.active),
     divider: inspector ? inspector.view.getBounds().x - dividerWidth : null,
     viewport: workspace.tabs.get(workspace.active)?.viewport ?? null,
@@ -79,6 +82,7 @@ function layout() {
 
 function selectTab(id) {
   if (!workspace.tabs.has(id)) return;
+  if (id !== workspace.active) closeFind();
   if (inspector && inspector.tabId !== id) closeInspector();
   for (const tab of workspace.tabs.values()) tab.view?.setVisible(tab.id === id && !tab.error && !tab.pending);
   workspace.active = id;
@@ -98,6 +102,7 @@ function addTab() {
 
 function disposeView(tab) {
   if (!tab.view) return;
+  if (pageFind?.target === tab.view.webContents) closeFind();
   if (inspector?.tabId === tab.id) closeInspector();
   const view = tab.view;
   tab.view = null;
@@ -162,6 +167,7 @@ function renameWorkspace(value) {
 function switchWorkspace(id) {
   const next = workspaces.get(id);
   if (!next || next === workspace) return;
+  closeFind();
   closeInspector();
   for (const tab of workspace.tabs.values()) tab.view?.setVisible(false);
   workspace = next;
@@ -203,7 +209,7 @@ function createView(tab) {
   const guard = (event, url) => {
     if (canNavigate(url)) return;
     event.preventDefault();
-    fail(tab, 'Navigation blocked. Use HTTPS or a loopback HTTP address.');
+    fail(tab, 'Navigation blocked. Use an HTTP or HTTPS address.');
   };
   contents.on('will-navigate', event => guard(event, event.url));
   contents.on('will-redirect', event => {
@@ -229,7 +235,16 @@ function createView(tab) {
     // Session storage can outlive a frame being removed or navigated away.
     tab.visitedOrigins.add(new URL(url).origin);
   });
-  contents.on('did-navigate', updateAddress);
+  contents.on('did-navigate', (event, url) => {
+    if (pageFind?.target === contents) closeFind();
+    updateAddress(event, url);
+  });
+  contents.on('found-in-page', (_event, result) => {
+    if (pageFind?.target !== contents || pageFind.requestId !== result.requestId) return;
+    if (result.matches >= 0) pageFind.count = result.matches;
+    if (result.activeMatchOrdinal >= 0) pageFind.current = result.activeMatchOrdinal;
+    sendState();
+  });
   contents.on('did-navigate-in-page', (event, url, isMainFrame) => {
     if (isMainFrame) updateAddress(event, url);
   });
@@ -249,6 +264,7 @@ function createView(tab) {
 }
 
 function fail(tab, message) {
+  if (tab.view && pageFind?.target === tab.view.webContents) closeFind();
   tab.error = message;
   tab.pending = false;
   tab.loading = false;
@@ -258,7 +274,7 @@ function fail(tab, message) {
 
 function navigate(tab, input) {
   const url = resolveAddress(input);
-  if (!url) return {ok: false, message: 'Enter an HTTPS address, localhost port, or search terms.'};
+  if (!url) return {ok: false, message: 'Enter an HTTP or HTTPS address, localhost port, or search terms.'};
   loadPage(tab, url).catch(() => {
     // did-fail-load reports main frame errors and ignores superseded requests.
   });
@@ -267,6 +283,7 @@ function navigate(tab, input) {
 
 function loadPage(tab, url) {
   const view = tab.view ?? createView(tab);
+  if (pageFind?.target === view.webContents) closeFind();
   tab.url = url;
   tab.title = new URL(url).hostname;
   tab.pending = true;
@@ -424,11 +441,84 @@ function setViewport(tab, size) {
   return {ok: true};
 }
 
+function openFind(tab) {
+  const target = tab?.view?.webContents;
+  if (!target || tab.pending || tab.error || !target.getURL()) return;
+  if (!pageFind) pageFind = {target, query: '', requestId: null, count: 0, current: 0};
+  sendState();
+  window.webContents.focus();
+  window.webContents.send('browser:focus-find');
+}
+
+function closeFind() {
+  if (!pageFind) return;
+  const {target, query} = pageFind;
+  pageFind = null;
+  if (query && !target.isDestroyed()) target.stopFindInPage('clearSelection');
+  sendState();
+}
+
+function findText(query, forward = true) {
+  if (!pageFind || typeof query !== 'string' || query.length > 512) return;
+  const {target} = pageFind;
+  const sameQuery = pageFind.query === query;
+  pageFind.query = query;
+  if (!sameQuery) {
+    pageFind.count = 0;
+    pageFind.current = 0;
+  }
+  if (!query) {
+    pageFind.requestId = null;
+    target.stopFindInPage('clearSelection');
+    sendState();
+    return;
+  }
+  pageFind.requestId = target.findInPage(query, {forward, findNext: sameQuery});
+}
+
+function reloadTab(tab, ignoreCache = false) {
+  if (tab?.error && tab.url) {
+    return restorePage(tab).then(ok => ({ok, message: 'The page could not be reloaded.'}));
+  }
+  const contents = tab?.view?.webContents;
+  if (ignoreCache) contents?.reloadIgnoringCache();
+  else contents?.reload();
+  return {ok: true};
+}
+
+function moveHistory(tab, direction) {
+  const history = tab?.view?.webContents.navigationHistory;
+  if (direction === 'back' && history?.canGoBack()) history.goBack();
+  if (direction === 'forward' && history?.canGoForward()) history.goForward();
+}
+
+function cycleTab(backward) {
+  const ids = [...workspace.tabs.keys()];
+  const index = ids.indexOf(workspace.active);
+  const offset = backward ? -1 : 1;
+  selectTab(ids[(index + offset + ids.length) % ids.length]);
+}
+
 function handleShortcut(input) {
   if (resetting) return false;
   const primary = input.control || input.meta;
   const key = input.key.toLowerCase();
-  if (primary && key === 'l') {
+  const tab = workspace.tabs.get(workspace.active);
+  if (!input.alt && (key === 'f5' || (primary && key === 'r'))) {
+    reloadTab(tab, input.shift || (primary && key === 'f5'));
+  } else if (input.alt && !primary && !input.shift && ['arrowleft', 'arrowright'].includes(key)) {
+    moveHistory(tab, key === 'arrowleft' ? 'back' : 'forward');
+  } else if (process.platform === 'darwin' && input.meta && !input.alt && !input.shift && ['[', ']'].includes(key)) {
+    moveHistory(tab, key === '[' ? 'back' : 'forward');
+  } else if (input.control && !input.alt && !input.meta && key === 'tab') {
+    cycleTab(input.shift);
+  } else if (primary && !input.alt && !input.shift && /^[1-9]$/.test(key)) {
+    const ids = [...workspace.tabs.keys()];
+    selectTab(key === '9' ? ids.at(-1) : ids[Number(key) - 1]);
+  } else if (primary && key === 'f') {
+    openFind(workspace.tabs.get(workspace.active));
+  } else if (primary && key === 'l') {
+    closeFind();
     window.webContents.focus();
     window.webContents.send('browser:focus-address');
   } else if (primary && key === 't') {
@@ -454,19 +544,19 @@ ipcMain.handle('browser:action', (event, action, value) => {
   if (action === 'state') return snapshot();
   if (resetting) return {ok: false, message: 'Session reset in progress.'};
   const tab = workspace.tabs.get(workspace.active);
-  const contents = tab?.view?.webContents;
   switch (action) {
     case 'add': return {ok: Boolean(addTab()), message: 'Up to 12 tabs per workspace.'};
     case 'select': selectTab(value); break;
     case 'close': closeTab(value); break;
     case 'navigate': return tab && navigate(tab, value);
-    case 'back': if (contents?.navigationHistory.canGoBack()) contents.navigationHistory.goBack(); break;
-    case 'forward': if (contents?.navigationHistory.canGoForward()) contents.navigationHistory.goForward(); break;
-    case 'reload':
-      if (tab?.error && tab.url) return restorePage(tab).then(ok => ({ok, message: 'The page could not be reloaded.'}));
-      contents?.reload();
-      break;
+    case 'back':
+    case 'forward': moveHistory(tab, action); break;
+    case 'reload': return reloadTab(tab);
     case 'devtools': toggleInspector(); break;
+    case 'authenticator': openAuthenticator(window); break;
+    case 'open-find': openFind(tab); break;
+    case 'close-find': closeFind(); break;
+    case 'find-text': findText(value?.query, value?.forward !== false); break;
     case 'resize-inspector': resizeInspector(value); break;
     case 'set-viewport': return setViewport(tab, value);
     case 'copy': if (tab?.url) return clipboard.writeText(tab.url).then(() => ({ok: true})); break;
@@ -482,7 +572,17 @@ ipcMain.handle('browser:action', (event, action, value) => {
   return {ok: true};
 });
 
+// Keep the encrypted vault under one writer for each app profile.
+const ownsProfile = app.requestSingleInstanceLock();
+if (!ownsProfile) app.quit();
+app.on('second-instance', () => {
+  if (!window || window.isDestroyed()) return;
+  if (window.isMinimized()) window.restore();
+  window.focus();
+});
+
 const ready = app.whenReady().then(async () => {
+  if (!ownsProfile) return;
   Menu.setApplicationMenu(null);
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'lilibrowser.png'));
   app.dock?.setIcon(icon);

@@ -1,12 +1,10 @@
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 const SEARCH = 'https://duckduckgo.com/';
 
 function canNavigate(value) {
   try {
     const url = new URL(value);
     return !url.username && !url.password &&
-      (url.protocol === 'https:' ||
-        (url.protocol === 'http:' && LOOPBACK.has(url.hostname)));
+      (url.protocol === 'https:' || url.protocol === 'http:');
   } catch {
     return false;
   }

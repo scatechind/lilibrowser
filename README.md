@@ -32,13 +32,30 @@ npm start
 
 Electron mengunduh runtime resmi saat pertama kali dipanggil. Pada Linux, gunakan konfigurasi sandbox Chromium yang didukung oleh distribusi. Jika sandbox gagal diinisialisasi, selesaikan prasyarat OS sebelum membuka situs.
 
-- Gunakan pintasan **localhost:3000**, **localhost:5173**, atau ketik port lain di bilah alamat. Aplikasi dev perlu berjalan di mesin yang sama dengan Lilibrowser.
+- Gunakan pintasan **localhost:3000**, **localhost:5173**, atau ketik port lain di bilah alamat. Untuk server di perangkat lain, ketik alamat lengkap seperti `http://192.168.1.10:3000`. Untuk nama domain biasa tanpa skema, Lilibrowser mencoba HTTPS.
 - Gunakan **DevTools** atau **F12** pada tab berisi halaman untuk membuka atau menutup Chromium DevTools di panel kanan. Klik kanan halaman lalu pilih **Inspect element** untuk menyorot elemen. Geser pembatas panel atau fokuskan pembatas dan gunakan tombol panah. Panel menutup saat pindah tab atau workspace.
 - Klik **Responsive** untuk menguji viewport per tab. Pilih preset atau masukkan lebar dan tinggi, lalu klik **Apply**. Gunakan **Rotate** untuk menukar dimensinya. Pratinjau menyesuaikan ruang yang tersedia dan tetap memakai ukuran CSS yang dipilih.
+- Ketik kata kunci di bilah alamat untuk mencari di web lewat DuckDuckGo. Untuk mencari teks di halaman aktif, klik **Find** atau tekan **Ctrl/⌘+F**. Gunakan **Enter** untuk hasil berikutnya, **Shift+Enter** untuk sebelumnya, dan **Esc** untuk menutup.
 - **Ctrl/⌘+L** memilih alamat, **Ctrl/⌘+T** membuat tab, dan **Ctrl/⌘+W** menutup tab.
 - Buka **Private → New workspace** untuk memulai sesi yang terisolasi. Pilih workspace dari daftar di menu yang sama, atau pilih **Rename workspace** untuk mengubah nama workspace aktif. Nama berlaku selama workspace masih terbuka. Maksimal enam workspace sementara dengan 12 tab per workspace.
 - **Private → Clear site data** menampilkan origin untuk dikonfirmasi, lalu membersihkan penyimpanan situs dan memuat ulang tab aktif. Cookie mengikuti cakupan domain Chromium, termasuk cookie yang dipakai bersama oleh beberapa port atau subdomain. Tab yang pernah memuat origin tersebut, termasuk di iframe, dibuat ulang saat dipilih kembali. Riwayat navigasi dan penyimpanan sementara per tab dimulai ulang untuk tab yang dibuat ulang.
 - **Private → End workspace** menutup tab dan menghapus data workspace aktif. Workspace lain tetap tersedia.
+
+## Authenticator 2FA
+
+Klik **2FA → Add account**. Masukkan nama akun dan setup key Base32 yang diberikan situs, atau tempel tautan `otpauth://totp/…`. Klik **Copy** untuk menyalin kode yang berlaku saat itu. Kode standar 6 digit berganti setiap 30 detik.
+
+Vault disimpan terenkripsi di komputer ini memakai penyimpanan kredensial sistem operasi. Dibutuhkan Keychain (macOS), DPAPI (Windows), atau keyring yang didukung (Linux). Vault terpisah dari workspace privat dan tetap tersedia setelah aplikasi ditutup. Simpan recovery code dari setiap layanan untuk berjaga-jaga. Versi ini mendukung input manual dan tautan TOTP. Pemindaian QR, impor massal, dan sinkronisasi belum tersedia.
+
+## Pintasan keyboard
+
+| Aksi | Pintasan |
+| --- | --- |
+| Muat ulang | `Ctrl/⌘ + R` atau `F5` |
+| Muat ulang tanpa cache | `Ctrl/⌘ + Shift + R` atau `Shift + F5` |
+| Kembali atau maju | `Alt + ← / →`, atau `⌘ + [ / ]` di macOS |
+| Tab berikutnya atau sebelumnya | `Ctrl + Tab` atau `Ctrl + Shift + Tab` |
+| Pilih tab berdasarkan posisi | `Ctrl/⌘ + 1–8`, atau `Ctrl/⌘ + 9` untuk tab terakhir |
 
 ## Pemeriksaan
 

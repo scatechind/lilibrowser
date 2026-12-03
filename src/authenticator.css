@@ -1,0 +1,18 @@
+:root { color-scheme: light; background: #f7f6f2; color: #242823; font: 14px system-ui, sans-serif; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { padding: 24px; }
+h1 { margin: 0; color: #155746; font: 32px Georgia, serif; }
+p { color: #565e56; line-height: 1.5; }
+button, input, summary { font: inherit; }
+button, summary { cursor: pointer; }
+button { background: #eeede7; color: inherit; border: 1px solid #d8d7cf; border-radius: 5px; padding: 5px 8px; }
+:focus-visible { outline: 2px solid #155746; outline-offset: 2px; }
+#accounts { padding: 0; margin: 18px 0; list-style: none; }
+#accounts li { padding: 12px 0; border-top: 1px solid #d8d7cf; overflow-wrap: anywhere; }
+.code { margin: 4px 12px 4px 0; font: 26px ui-monospace, monospace; letter-spacing: .05em; color: #155746; }
+.remaining { color: #565e56; font-size: 12px; }
+.controls { display: flex; gap: 6px; align-items: center; }
+form { display: grid; gap: 7px; margin: 12px 0; }
+form button { justify-self: start; }
+input { min-width: 0; padding: 6px; background: white; border: 1px solid #d8d7cf; border-radius: 5px; }

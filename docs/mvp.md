@@ -20,7 +20,7 @@ Ini studi fitur berdasarkan dokumentasi dan proyek hulu. Tidak ada uji penggunaa
 | Fitur | Alasan dan kriteria penerimaan |
 | --- | --- |
 | Sesi sementara dan reset | Developer bisa mengulang pengujian onboarding atau login dari keadaan bersih. Setiap workspace memakai partisi sementara sendiri. End workspace menutup tab dan membersihkan partisi aktif. Clear site data menghapus penyimpanan untuk origin aktif dan memuat ulang tabnya, dengan cookie mengikuti aturan cakupan domain Chromium. |
-| Navigasi HTTP loopback dan HTTPS | Developer langsung membuka localhost dengan port bebas, sekaligus mendapat HTTPS secara default untuk situs publik. Skema file, JavaScript, HTTP publik, URL berkredensial, dan redirect tingkat atas di luar kebijakan ditolak. |
+| Navigasi HTTP dan HTTPS | Developer dapat membuka localhost, server LAN, dan situs HTTP lain dengan skema eksplisit. Domain biasa memakai HTTPS secara default. Skema file, JavaScript, URL berkredensial, dan redirect tingkat atas di luar kebijakan ditolak. |
 | Tab dan riwayat dalam tab | Judul tetap terbaca saat berpindah antara aplikasi, dokumentasi, dan fixture. Tab kosong dibuat tanpa halaman web, tab tertutup melepas WebContents, dan satu sesi menampung hingga 12 tab. |
 | DevTools native dan keyboard | Chromium sudah menyediakan konsol, Network, Elements, dan device emulator. F12 membuka DevTools dalam panel kanan di dalam jendela browser. Keyboard juga menangani alamat dan siklus buka/tutup tab. |
 | Quick launch serta salin alamat | Akses localhost:3000, localhost:5173, dan MDN mengurangi ketikan berulang. URL dapat disalin untuk dibagikan dengan tindakan eksplisit. |

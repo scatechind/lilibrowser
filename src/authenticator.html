@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Lilibrowser Authenticator</title>
+  <link rel="stylesheet" href="./authenticator.css">
+  <script src="./authenticator-ui.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Authenticator</h1>
+    <p>Generate sign-in codes for accounts you add.</p>
+    <p id="availability" role="status" hidden></p>
+    <ul id="accounts" aria-label="Authenticator accounts"></ul>
+    <details id="add-account" hidden>
+      <summary>Add account</summary>
+      <form id="setup">
+        <label for="label">Account name</label>
+        <input id="label" maxlength="80" autocomplete="off" placeholder="Optional for setup links">
+        <label for="setup-key">Setup key or TOTP link</label>
+        <input id="setup-key" type="password" autocomplete="off" spellcheck="false" maxlength="4096" required>
+        <button type="submit">Save account</button>
+      </form>
+    </details>
+    <p id="message" role="status"></p>
+  </main>
+</body>
+</html>

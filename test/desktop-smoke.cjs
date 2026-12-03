@@ -1,21 +1,35 @@
 const assert = require('node:assert/strict');
 const {createServer} = require('node:http');
 const {once} = require('node:events');
-const {writeFile} = require('node:fs/promises');
+const {writeFile, readFile} = require('node:fs/promises');
+const {mkdtempSync, rmSync} = require('node:fs');
+const {tmpdir} = require('node:os');
+const path = require('node:path');
 const {setTimeout: delay} = require('node:timers/promises');
-const {app, BrowserWindow, clipboard, Menu} = require('electron');
+const {app, BrowserWindow, clipboard, Menu, safeStorage} = require('electron');
+const testProfile = mkdtempSync(path.join(tmpdir(), 'lilibrowser-smoke-'));
+app.setPath('userData', testProfile);
+process.on('exit', () => rmSync(testProfile, {recursive: true, force: true}));
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP lilibrowser-fixture.test 127.0.0.1');
 const {ready} = require('../src/main.cjs');
 
 let blockLongPage = false;
+const nextRequests = [];
 const server = createServer((request, response) => {
+  if (request.url === '/next') nextRequests.push(request.headers);
   if (request.url === '/redirect' || (blockLongPage && request.url.startsWith('/next?q='))) {
-    response.writeHead(302, {Location: 'http://example.invalid/'});
+    response.writeHead(302, {Location: 'http://user:password@lilibrowser-fixture.test/'});
+    response.end();
+    return;
+  }
+  if (request.url === '/redirect-http') {
+    response.writeHead(302, {Location: 'http://lilibrowser-fixture.test:' + server.address().port + '/next'});
     response.end();
     return;
   }
   if (request.url === '/') response.setHeader('Set-Cookie', 'sample=private; Path=/');
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
-  response.end('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fixture</title><a href="/next">Next</a>');
+  response.end('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fixture</title><a href="/next">Next</a><p>Amber</p><p>Amber</p>');
 });
 
 async function waitFor(check, label) {
@@ -52,6 +66,44 @@ async function smoke() {
     assert.ok(!image.isEmpty(), 'Expected a rendered start page');
     await writeFile(process.env.LILI_SCREENSHOT, image.toPNG());
   }
+  await ui('document.querySelector("#authenticator").click()');
+  await waitFor(() => BrowserWindow.getAllWindows().length === 2, 'authenticator window opened');
+  let vaultWindow = BrowserWindow.getAllWindows().find(item => item !== window);
+  const vaultUI = script => vaultWindow.webContents.executeJavaScript(script);
+  await waitFor(() => vaultWindow.webContents.getURL().endsWith('/authenticator.html'), 'authenticator UI loaded');
+  const vaultAction = (name, value) => vaultUI('window.authenticator.action(' +
+    JSON.stringify(name) + ', ' + (JSON.stringify(value) ?? 'undefined') + ')');
+  const vaultState = await vaultAction('list');
+  const secureBackend = safeStorage.isEncryptionAvailable() &&
+    (process.platform !== 'linux' || ['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6']
+      .includes(safeStorage.getSelectedStorageBackend()));
+  assert.equal(vaultState.ok, secureBackend);
+  if (secureBackend) {
+    const added = await vaultAction('add', {label: 'Smoke fixture', setup: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'});
+    assert.equal(added.ok, true);
+    const account = (await vaultAction('list')).accounts.find(item => item.label === 'Smoke fixture');
+    assert.match(account.code, /^\d{6}$/);
+    assert.equal('secret' in account, false);
+    const encrypted = await readFile(path.join(testProfile, 'authenticator.vault'));
+    assert.equal(encrypted.includes(Buffer.from('Smoke fixture')), false);
+    vaultWindow.close();
+    await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'saved vault window closed');
+    await ui('document.querySelector("#authenticator").click()');
+    await waitFor(() => BrowserWindow.getAllWindows().length === 2, 'saved vault window reopened');
+    vaultWindow = BrowserWindow.getAllWindows().find(item => item !== window);
+    await waitFor(() => vaultWindow.webContents.getURL().endsWith('/authenticator.html'), 'saved vault UI loaded');
+    assert.ok((await vaultAction('list')).accounts.some(item => item.id === account.id));
+    assert.equal((await vaultAction('remove', account.id)).ok, true);
+    console.log('Authenticator vault save, reopen and delete passed with the available encryption backend.');
+  } else {
+    assert.match(vaultState.message, /Secure OS storage is unavailable/);
+    const blocked = await vaultAction('add', {label: 'Smoke fixture', setup: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'});
+    assert.equal(blocked.ok, false);
+    await assert.rejects(readFile(path.join(testProfile, 'authenticator.vault')), {code: 'ENOENT'});
+    console.log('Authenticator refused to save without secure OS storage.');
+  }
+  vaultWindow.close();
+  await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'authenticator closed');
   await visit(origin);
   await waitFor(async () => await pageTitle() === 'Fixture', 'page title from local server');
   const page = currentPage();
@@ -62,8 +114,24 @@ async function smoke() {
   const pageBounds = window.contentView.children.at(-1).getBounds();
   assert.deepEqual(pageBounds, {x: 0, y: 0, width: window.getContentSize()[0], height: dockTop});
   assert.equal(page.session.isPersistent(), false);
-  assert.equal(await page.executeJavaScript('typeof require + " " + typeof window.browser'), 'undefined undefined');
+  assert.equal(await page.executeJavaScript('[typeof require, typeof window.browser, typeof window.authenticator].join(" ")'),
+    'undefined undefined undefined');
   assert.equal(await page.executeJavaScript('Notification.permission'), 'denied');
+  await ui('document.querySelector("#find-page").click()');
+  await waitFor(() => ui('document.activeElement.id === "find-input"'), 'find field focused');
+  const typeFind = query => ui('document.querySelector("#find-input").value = ' +
+    JSON.stringify(query) + '; document.querySelector("#find-input").dispatchEvent(new Event("input"))');
+  const count = () => ui('document.querySelector("#find-count").textContent');
+  await typeFind('amber');
+  await waitFor(async () => await count() === '1 / 2', 'first matching result');
+  await ui('document.querySelector("#find-bar").requestSubmit()');
+  await waitFor(async () => await count() === '2 / 2', 'next matching result');
+  await ui('document.querySelector("#find-input").dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", shiftKey: true, bubbles: true}))');
+  await waitFor(async () => await count() === '1 / 2', 'previous matching result');
+  await typeFind('missing');
+  await waitFor(async () => await count() === 'No matches', 'no matching results');
+  await ui('document.querySelector("#find-input").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))');
+  await waitFor(() => ui('document.querySelector("#find-bar").hidden'), 'find bar closed');
   await ui('document.querySelector("#devtools").click()');
   await waitFor(() => window.contentView.children.length === 2, 'Chromium DevTools panel');
   const inspector = window.contentView.children.at(-1);
@@ -145,6 +213,23 @@ async function smoke() {
   await waitFor(async () => (await state()).tabs[0].forward, 'forward history');
   await ui('document.querySelector("#forward").click()');
   await waitFor(() => page.getURL() === origin + '/next', 'forward button');
+  const press = (keyCode, modifiers = []) => {
+    window.webContents.focus();
+    window.webContents.sendInputEvent({type: 'keyDown', keyCode, modifiers});
+    window.webContents.sendInputEvent({type: 'keyUp', keyCode, modifiers});
+  };
+  const primary = process.platform === 'darwin' ? 'meta' : 'control';
+  const beforeReload = nextRequests.length;
+  press('R', [primary]);
+  await waitFor(() => nextRequests.length > beforeReload && !page.isLoading(), 'reload shortcut');
+  const beforeHardReload = nextRequests.length;
+  press('R', [primary, 'shift']);
+  await waitFor(() => nextRequests.length > beforeHardReload && !page.isLoading(), 'hard reload shortcut');
+  assert.equal(nextRequests.at(-1)['cache-control'], 'no-cache');
+  press('Left', ['alt']);
+  await waitFor(() => page.getURL() === origin + '/', 'back shortcut');
+  press('Right', ['alt']);
+  await waitFor(() => page.getURL() === origin + '/next', 'forward shortcut');
   await command('copy');
   assert.equal(await clipboard.readText(), origin + '/next');
 
@@ -152,13 +237,28 @@ async function smoke() {
   await waitFor(async () => (await state()).tabs.length === 2, 'new tab');
   const originalTab = (await state()).tabs[0].id;
   assert.equal(window.contentView.children.length, 1, 'Switching tabs closes the previous tab inspector');
+  const secondTab = (await state()).active;
+  press('Tab', ['control']);
+  await waitFor(async () => (await state()).active === originalTab, 'next tab wraps to the first');
+  press('Tab', ['control', 'shift']);
+  await waitFor(async () => (await state()).active === secondTab, 'previous tab wraps to the last');
+  press('1', [primary]);
+  await waitFor(async () => (await state()).active === originalTab, 'jump to first tab');
+  press('9', [primary]);
+  await waitFor(async () => (await state()).active === secondTab, 'jump to last tab');
+  const devOrigin = origin.replace('127.0.0.1', 'lilibrowser-fixture.test');
+  await visit(devOrigin);
+  await waitFor(async () => (await state()).site?.origin === devOrigin, 'explicit HTTP on non-loopback hostname');
+  await visit(origin + '/redirect-http');
+  await waitFor(async () => (await state()).site?.origin === devOrigin &&
+    currentPage().getURL() === devOrigin + '/next', 'redirect to HTTP on non-loopback hostname');
   await ui('document.querySelectorAll(".tab-select")[0].click()');
   await waitFor(async () => (await state()).active === originalTab, 'tab switching');
   await ui('document.querySelectorAll(".tab-close")[1].click()');
   await waitFor(async () => (await state()).tabs.length === 1, 'close tab');
 
   await visit(origin + '/redirect');
-  await waitFor(async () => (await state()).tabs[0].error.includes('Navigation blocked'), 'HTTP redirect blocked');
+  await waitFor(async () => (await state()).tabs[0].error.includes('Navigation blocked'), 'redirect with embedded credentials blocked');
   assert.equal(page.getURL(), origin + '/next');
   await ui('document.querySelector("#reset").click(); document.querySelector("#end-workspace").click(); document.querySelector("#confirm-reset").click()');
   await waitFor(async () => {
@@ -273,7 +373,7 @@ async function smoke() {
   assert.equal((await adminPage.session.cookies.get({url: origin, name: 'role'}))[0].value, 'admin');
   assert.equal(await adminPage.executeJavaScript('localStorage.getItem("role")'), 'admin');
   assert.notEqual(adminWorkspace, userWorkspace);
-  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, history, copy, tabs, redirect policy, workspace isolation and site reset');
+  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, find in page, history, shortcuts, copy, tabs, redirect policy, workspace isolation and site reset');
 }
 
 smoke().then(

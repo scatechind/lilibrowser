@@ -118,3 +118,25 @@ kbd { color: var(--muted); white-space: nowrap; font: 11px ui-monospace, monospa
 body.responsive-mode #inspector-divider { top: 40px; }
 #inspector-divider:hover, #inspector-divider:focus-visible, #inspector-divider:active { background: #a4bcae; }
 #inspector-divider:focus-visible { outline-offset: -2px; }
+
+#find-bar {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  margin: 0;
+  background: #f0efe9;
+  font-size: 12px;
+}
+#find-input {
+  width: min(220px, 26vw);
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #f7f6f2;
+}
+#find-count { min-width: 60px; color: var(--muted); text-align: center; }
