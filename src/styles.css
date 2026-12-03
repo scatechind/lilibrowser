@@ -77,3 +77,44 @@ kbd { color: var(--muted); white-space: nowrap; font: 11px ui-monospace, monospa
 #confirm-site { border: 1px solid var(--line); color: var(--green); }
 
 #devtools[aria-pressed="true"] { background: #e2ebe1; color: var(--green); }
+
+#workspace-select { max-width: 180px; }
+#rename-form { display: flex; align-items: center; gap: 8px; }
+#workspace-name { width: min(240px, 30vw); padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; }
+#save-workspace-name { border: 1px solid var(--line); color: var(--green); }
+#rename-error { color: #87321f; }
+
+#responsive[aria-pressed="true"] { background: #e2ebe1; color: var(--green); }
+#responsive-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-bottom: 1px solid var(--line);
+  background: #f0efe9;
+  font-size: 12px;
+}
+#responsive-bar input, #responsive-bar select {
+  font: inherit;
+  color: inherit;
+  background: var(--paper, #f7f6f2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 3px 5px;
+}
+#responsive-bar input { width: 66px; }
+#inspector-divider {
+  position: absolute;
+  inset: 0 auto var(--dock-height) var(--divider-left);
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  background: #e5e4db;
+  border-inline: 1px solid var(--line);
+}
+body.responsive-mode #inspector-divider { top: 40px; }
+#inspector-divider:hover, #inspector-divider:focus-visible, #inspector-divider:active { background: #a4bcae; }
+#inspector-divider:focus-visible { outline-offset: -2px; }

@@ -5,9 +5,20 @@ const feedback = find('feedback');
 const reset = find('reset');
 const resetView = find('reset-view');
 const workspaceSelect = find('workspace-select');
+const responsiveBar = find('responsive-bar');
+const viewportSize = find('viewport-size');
+const viewportWidth = find('viewport-width');
+const viewportHeight = find('viewport-height');
+const divider = find('inspector-divider');
+let viewport;
+let dividerPosition;
+const renameForm = find('rename-form');
+const workspaceName = find('workspace-name');
+const renameError = find('rename-error');
+let renameId;
 let site;
 let confirmation;
-const workspaceActions = ['workspace-select', 'new-workspace', 'reset-site', 'end-workspace'];
+const workspaceActions = ['workspace-select', 'new-workspace', 'rename-workspace', 'reset-site', 'end-workspace'];
 const tabItems = new Map();
 let displayedTab;
 let displayedURL;
@@ -19,13 +30,13 @@ function notify(message) {
   feedbackTimer = setTimeout(() => { feedback.textContent = ''; }, 2400);
 }
 
-async function action(name, value) {
+async function action(name, value, report = notify) {
   try {
     const response = await window.browser.action(name, value);
-    if (response?.ok === false) notify(response.message);
+    if (response?.ok === false) report(response.message);
     return response;
   } catch {
-    notify('The browser could not complete that action.');
+    report('The browser could not complete that action.');
     return null;
   }
 }
@@ -79,6 +90,27 @@ function render(state) {
     item.close.setAttribute('aria-label', 'Close ' + tab.title);
   }
 
+  if (state.viewport && (displayedTab !== active?.id || viewport?.width !== state.viewport.width ||
+      viewport?.height !== state.viewport.height)) {
+    viewportWidth.value = state.viewport.width;
+    viewportHeight.value = state.viewport.height;
+    const preset = state.viewport.width + 'x' + state.viewport.height;
+    viewportSize.value = [...viewportSize.options].some(option => option.value === preset) ? preset : 'custom';
+  }
+  viewport = state.viewport;
+  responsiveBar.hidden = !viewport;
+  document.body.classList.toggle('responsive-mode', Boolean(viewport));
+  find('responsive').setAttribute('aria-pressed', String(Boolean(viewport)));
+  find('responsive').disabled = !active?.url || state.resetting;
+  dividerPosition = state.divider;
+  divider.hidden = dividerPosition === null;
+  if (!divider.hidden) {
+    document.documentElement.style.setProperty('--divider-left', dividerPosition + 'px');
+    divider.setAttribute('aria-valuemin', '300');
+    divider.setAttribute('aria-valuemax', String(window.innerWidth - 310));
+    divider.setAttribute('aria-valuenow', String(dividerPosition));
+  }
+
   if (displayedTab !== active?.id || displayedURL !== active?.url) {
     address.value = active?.url ?? '';
     displayedTab = active?.id;
@@ -96,14 +128,15 @@ function render(state) {
   reset.disabled = state.resetting;
   site = state.site;
   for (const {id, name} of state.workspaces) {
-    if (![...workspaceSelect.options].some(option => option.value === id)) {
-      workspaceSelect.add(new Option(name, id));
-    }
+    const option = [...workspaceSelect.options].find(item => item.value === id);
+    if (option) option.textContent = name;
+    else workspaceSelect.add(new Option(name, id));
   }
   for (const option of [...workspaceSelect.options]) {
     if (!state.workspaces.some(item => item.id === option.value)) option.remove();
   }
   workspaceSelect.value = state.workspaceId;
+  reset.title = 'Private workspace · ' + workspaceSelect.selectedOptions[0]?.textContent;
   find('new-workspace').disabled = state.workspaces.length >= 6;
   find('reset-site').disabled = !site;
   const isNewTab = Boolean(active && !active.url && !state.resetting);
@@ -124,6 +157,48 @@ find('address-form').addEventListener('submit', async event => {
 for (const id of ['back', 'forward', 'reload', 'devtools']) {
   find(id).addEventListener('click', () => action(id));
 }
+find('responsive').addEventListener('click', () => action('set-viewport', viewport ? null : {width: 360, height: 800}));
+viewportSize.addEventListener('change', () => {
+  if (viewportSize.value === 'custom') {
+    viewportWidth.focus();
+    return;
+  }
+  const [width, height] = viewportSize.value.split('x').map(Number);
+  action('set-viewport', {width, height});
+});
+responsiveBar.addEventListener('submit', event => {
+  event.preventDefault();
+  action('set-viewport', {width: viewportWidth.valueAsNumber, height: viewportHeight.valueAsNumber});
+});
+find('rotate-viewport').addEventListener('click', () => {
+  if (viewport) action('set-viewport', {width: viewport.height, height: viewport.width});
+});
+
+let dragOffset = 0;
+let pendingDividerPosition;
+let dividerFrame;
+divider.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  dragOffset = event.clientX - dividerPosition;
+  divider.setPointerCapture(event.pointerId);
+});
+divider.addEventListener('pointermove', event => {
+  if (!divider.hasPointerCapture(event.pointerId)) return;
+  pendingDividerPosition = event.clientX - dragOffset;
+  if (!dividerFrame) {
+    dividerFrame = requestAnimationFrame(() => {
+      dividerFrame = undefined;
+      action('resize-inspector', pendingDividerPosition);
+    });
+  }
+});
+divider.addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  const delta = event.key === 'ArrowLeft' ? -20 : 20;
+  action('resize-inspector', dividerPosition + delta);
+});
+
 find('copy').addEventListener('click', async () => {
   if ((await action('copy'))?.ok) notify('Address copied');
 });
@@ -140,7 +215,8 @@ function updateConfirmation(mode) {
   for (const id of workspaceActions) find(id).hidden = Boolean(mode);
   workspaceSelect.labels[0].hidden = Boolean(mode);
   const message = find('privacy-confirmation');
-  message.hidden = !mode;
+  message.hidden = mode !== 'site' && mode !== 'workspace';
+  renameForm.hidden = mode !== 'rename';
   message.textContent = mode === 'site'
     ? 'Clear data for ' + confirmation.origin + '?'
     : 'Close all tabs and discard data in this workspace?';
@@ -152,8 +228,10 @@ function updateConfirmation(mode) {
 function showPrivacy(visible) {
   updateConfirmation(null);
   resetView.hidden = !visible;
+  renameId = undefined;
+  renameError.textContent = '';
   reset.setAttribute('aria-expanded', String(visible));
-  for (const selector of ['.navigation', '.tabs', '.address-slot', '#devtools', '#reset']) {
+  for (const selector of ['.navigation', '.tabs', '.address-slot', '#devtools', '#responsive', '#responsive-bar', '#inspector-divider', '#reset']) {
     document.querySelector(selector).inert = visible;
   }
   (visible ? workspaceSelect : reset).focus();
@@ -174,6 +252,27 @@ workspaceSelect.addEventListener('change', async () => {
 find('new-workspace').addEventListener('click', async () => {
   showPrivacy(false);
   if ((await action('new-workspace'))?.ok) focusAddress();
+});
+find('rename-workspace').addEventListener('click', () => {
+  renameId = workspaceSelect.value;
+  workspaceName.value = workspaceSelect.selectedOptions[0].textContent;
+  updateConfirmation('rename');
+  workspaceName.focus();
+  workspaceName.select();
+});
+workspaceName.addEventListener('input', () => { renameError.textContent = ''; });
+renameForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const save = find('save-workspace-name');
+  if (save.disabled) return;
+  save.disabled = true;
+  try {
+    const result = await action('rename-workspace', {id: renameId, name: workspaceName.value},
+      message => { renameError.textContent = message; });
+    if (result?.ok && !renameForm.hidden) showPrivacy(false);
+  } finally {
+    save.disabled = false;
+  }
 });
 find('reset-site').addEventListener('click', () => {
   if (!site) return;

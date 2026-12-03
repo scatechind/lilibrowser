@@ -12,6 +12,10 @@ let workspace;
 let nextWorkspace = 1;
 const maxTabs = 12;
 const dockHeight = 56;
+const responsiveBarHeight = 40;
+const dividerWidth = 10;
+const minPaneWidth = 300;
+let inspectorWidth;
 let window;
 let inspector;
 let resetting = false;
@@ -29,6 +33,8 @@ function snapshot() {
     site: currentSite(),
     resetting,
     inspecting: Boolean(inspector && inspector.tabId === workspace.active),
+    divider: inspector ? inspector.view.getBounds().x - dividerWidth : null,
+    viewport: workspace.tabs.get(workspace.active)?.viewport ?? null,
     tabs: [...workspace.tabs.values()].map(({id, title, url, loading, error, view}) => ({
       id, title, url, loading, error,
       back: view?.webContents.navigationHistory.canGoBack() ?? false,
@@ -42,11 +48,33 @@ function layout() {
   const tab = workspace.tabs.get(workspace.active);
   if (!tab?.view) return;
   const [width, height] = window.getContentSize();
-  const contentHeight = height - dockHeight;
-  const panelWidth = inspector ? Math.min(600, Math.round(width * 0.45)) : 0;
-  const pageWidth = width - panelWidth;
-  tab.view.setBounds({x: 0, y: 0, width: pageWidth, height: contentHeight});
-  inspector?.view.setBounds({x: pageWidth, y: 0, width: panelWidth, height: contentHeight});
+  const top = tab.viewport ? responsiveBarHeight : 0;
+  const contentHeight = height - dockHeight - top;
+  const panelWidth = inspector
+    ? Math.max(minPaneWidth, Math.min(width - minPaneWidth - dividerWidth,
+      inspectorWidth ?? Math.min(600, Math.round(width * 0.45))))
+    : 0;
+  const pageWidth = inspector ? width - panelWidth - dividerWidth : width;
+  inspector?.view.setBounds({x: pageWidth + dividerWidth, y: top, width: panelWidth, height: contentHeight});
+
+  if (!tab.viewport) {
+    tab.view.setBounds({x: 0, y: top, width: pageWidth, height: contentHeight});
+    return;
+  }
+  const scale = Math.min(1, pageWidth / tab.viewport.width, contentHeight / tab.viewport.height);
+  const previewWidth = Math.ceil(tab.viewport.width * scale);
+  const previewHeight = Math.ceil(tab.viewport.height * scale);
+  tab.view.setBounds({
+    x: Math.floor((pageWidth - previewWidth) / 2),
+    y: top + Math.floor((contentHeight - previewHeight) / 2),
+    width: previewWidth,
+    height: previewHeight
+  });
+  tab.view.webContents.enableDeviceEmulation({
+    screenPosition: 'desktop', screenSize: {width: 0, height: 0},
+    viewPosition: {x: 0, y: 0}, deviceScaleFactor: 0,
+    viewSize: tab.viewport, scale
+  });
 }
 
 function selectTab(id) {
@@ -63,7 +91,7 @@ function selectTab(id) {
 function addTab() {
   if (resetting || workspace.tabs.size >= maxTabs) return null;
   const id = randomUUID();
-  workspace.tabs.set(id, {id, title: 'New tab', url: '', loading: false, pending: false, error: '', view: null, visitedOrigins: new Set()});
+  workspace.tabs.set(id, {id, title: 'New tab', url: '', loading: false, pending: false, error: '', view: null, visitedOrigins: new Set(), viewport: null});
   selectTab(id);
   return id;
 }
@@ -105,9 +133,30 @@ function createSession() {
 
 function makeWorkspace() {
   const id = randomUUID();
-  const item = {id, name: 'Workspace ' + nextWorkspace++, tabs: new Map(), active: undefined, session: createSession()};
+  let name;
+  do {
+    name = 'Workspace ' + nextWorkspace++;
+  } while (workspaceNameInUse(name));
+  const item = {id, name, tabs: new Map(), active: undefined, session: createSession()};
   workspaces.set(id, item);
   return item;
+}
+
+function workspaceNameInUse(name, exceptId) {
+  return [...workspaces.values()].some(item =>
+    item.id !== exceptId && item.name.toLowerCase() === name.toLowerCase());
+}
+
+function renameWorkspace(value) {
+  if (value?.id !== workspace.id) return {ok: false, message: 'The active workspace changed.'};
+  const name = typeof value.name === 'string' ? value.name.trim() : '';
+  if (!name || name.length > 40 || /[\u0000-\u001f\u007f]/.test(name)) {
+    return {ok: false, message: 'Enter a workspace name of 1–40 characters.'};
+  }
+  if (workspaceNameInUse(name, workspace.id)) return {ok: false, message: 'That workspace name is already in use.'};
+  workspace.name = name;
+  sendState();
+  return {ok: true};
 }
 
 function switchWorkspace(id) {
@@ -140,6 +189,17 @@ function createView(tab) {
   window.contentView.addChildView(view);
   const contents = view.webContents;
   contents.setWindowOpenHandler(() => ({action: 'deny'}));
+  contents.on('context-menu', (_event, {x, y}) => {
+    if (workspace.active !== tab.id || resetting) return;
+    Menu.buildFromTemplate([{
+      label: 'Inspect element',
+      click: () => {
+        if (workspace.active !== tab.id || tab.view !== view || resetting) return;
+        openInspector(tab);
+        contents.inspectElement(x, y);
+      }
+    }]).popup({window});
+  });
   const guard = (event, url) => {
     if (canNavigate(url)) return;
     event.preventDefault();
@@ -304,11 +364,12 @@ function closeInspector(closeTarget = true) {
 }
 
 function toggleInspector() {
-  if (inspector) {
-    closeInspector();
-    return;
-  }
-  const tab = workspace.tabs.get(workspace.active);
+  if (inspector) closeInspector();
+  else openInspector(workspace.tabs.get(workspace.active));
+}
+
+function openInspector(tab) {
+  if (inspector) return;
   const target = tab?.view?.webContents;
   if (!target) return;
   const view = new WebContentsView({
@@ -338,6 +399,29 @@ function toggleInspector() {
   target.setDevToolsWebContents(tools);
   target.openDevTools({mode: 'detach'});
   sendState();
+}
+
+function resizeInspector(position) {
+  if (!inspector || !Number.isFinite(position)) return;
+  const [width] = window.getContentSize();
+  inspectorWidth = Math.max(minPaneWidth, Math.min(width - minPaneWidth - dividerWidth,
+    width - Math.round(position) - dividerWidth));
+  layout();
+  sendState();
+}
+
+function setViewport(tab, size) {
+  const contents = tab?.view?.webContents;
+  if (!contents) return {ok: false, message: 'Open a page to check its layout.'};
+  if (size !== null && ![size?.width, size?.height].every(value =>
+    Number.isInteger(value) && value >= 200 && value <= 4000)) {
+    return {ok: false, message: 'Enter viewport dimensions from 200 to 4000 pixels.'};
+  }
+  tab.viewport = size === null ? null : {width: size.width, height: size.height};
+  if (!tab.viewport) contents.disableDeviceEmulation();
+  layout();
+  sendState();
+  return {ok: true};
 }
 
 function handleShortcut(input) {
@@ -383,12 +467,15 @@ ipcMain.handle('browser:action', (event, action, value) => {
       contents?.reload();
       break;
     case 'devtools': toggleInspector(); break;
+    case 'resize-inspector': resizeInspector(value); break;
+    case 'set-viewport': return setViewport(tab, value);
     case 'copy': if (tab?.url) return clipboard.writeText(tab.url).then(() => ({ok: true})); break;
     case 'new-workspace':
       if (workspaces.size >= maxWorkspaces) return {ok: false, message: 'Up to 6 workspaces.'};
       switchWorkspace(makeWorkspace().id);
       break;
     case 'switch-workspace': switchWorkspace(value); break;
+    case 'rename-workspace': return renameWorkspace(value);
     case 'reset-site': return resetSite(value);
     case 'reset': return resetSession();
   }
@@ -415,7 +502,10 @@ const ready = app.whenReady().then(async () => {
   window.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && handleShortcut(input)) event.preventDefault();
   });
-  window.on('resize', layout);
+  window.on('resize', () => {
+    layout();
+    if (inspector) sendState();
+  });
   window.on('close', () => {
     for (const item of workspaces.values()) {
       for (const tab of item.tabs.values()) disposeView(tab);

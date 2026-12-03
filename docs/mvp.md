@@ -26,7 +26,7 @@ Ini studi fitur berdasarkan dokumentasi dan proyek hulu. Tidak ada uji penggunaa
 | Quick launch serta salin alamat | Akses localhost:3000, localhost:5173, dan MDN mengurangi ketikan berulang. URL dapat disalin untuk dibagikan dengan tindakan eksplisit. |
 | Pencarian dari alamat | Teks pencarian yang dikirim pengguna diteruskan ke DuckDuckGo. Tidak ada request autocomplete saat mengetik. |
 
-Yang berada di luar iterasi ini mencakup nama workspace yang bisa diedit, allowlist izin, ekstensi, pemblokiran tracker, unduhan, popup login, ekspor HAR khusus, dan sync. Pemeriksaan sertifikat tetap mengikuti Chromium. Login yang membutuhkan popup dan perangkat yang membutuhkan izin bisa gagal dengan kebijakan MVP.
+Yang berada di luar iterasi ini mencakup allowlist izin, ekstensi, pemblokiran tracker, unduhan, popup login, ekspor HAR khusus, dan sync. Pemeriksaan sertifikat tetap mengikuti Chromium. Login yang membutuhkan popup dan perangkat yang membutuhkan izin bisa gagal dengan kebijakan MVP.
 
 ## Desain UI/UX
 

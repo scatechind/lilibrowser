@@ -3,7 +3,7 @@ const {createServer} = require('node:http');
 const {once} = require('node:events');
 const {writeFile} = require('node:fs/promises');
 const {setTimeout: delay} = require('node:timers/promises');
-const {app, BrowserWindow, clipboard} = require('electron');
+const {app, BrowserWindow, clipboard, Menu} = require('electron');
 const {ready} = require('../src/main.cjs');
 
 let blockLongPage = false;
@@ -15,7 +15,7 @@ const server = createServer((request, response) => {
   }
   if (request.url === '/') response.setHeader('Set-Cookie', 'sample=private; Path=/');
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
-  response.end('<!doctype html><title>Fixture</title><a href="/next">Next</a>');
+  response.end('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fixture</title><a href="/next">Next</a>');
 });
 
 async function waitFor(check, label) {
@@ -69,7 +69,7 @@ async function smoke() {
   const inspector = window.contentView.children.at(-1);
   assert.equal(BrowserWindow.getAllWindows().length, 1);
   assert.equal(inspector.getBounds().height, dockTop);
-  assert.equal(inspector.getBounds().x, window.contentView.children[0].getBounds().width);
+  assert.equal(inspector.getBounds().x, window.contentView.children[0].getBounds().width + 10);
   await waitFor(() => inspector.webContents.getURL().startsWith('devtools://'), 'DevTools frontend loaded');
   const inspectorTarget = `(async () => {
     const {TargetManager} = await import('./core/sdk/sdk.js');
@@ -80,12 +80,52 @@ async function smoke() {
   })()`;
   await waitFor(async () => (await inspector.webContents.executeJavaScript(inspectorTarget)) === 'Fixture',
     'docked DevTools attached to active local page');
+  const viewport = () => page.executeJavaScript('[innerWidth, innerHeight]');
+  const matches = async (width, height) => (await viewport()).join('x') === width + 'x' + height;
+  await ui('document.querySelector("#responsive").click()');
+  await waitFor(() => matches(360, 800), 'mobile CSS viewport');
+  assert.equal(await page.executeJavaScript('matchMedia("(max-width: 400px)").matches'), true);
+  const dividerBefore = (await state()).divider;
+  await ui('document.querySelector("#inspector-divider").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft"}))');
+  await waitFor(async () => (await state()).divider === dividerBefore - 20, 'divider moved by keyboard');
+  assert.deepEqual(await viewport(), [360, 800]);
+  await ui('document.querySelector("#rotate-viewport").click()');
+  await waitFor(() => matches(800, 360), 'landscape CSS viewport');
+  await ui('document.querySelector("#viewport-width").value = 420;' +
+    'document.querySelector("#viewport-height").value = 720;' +
+    'document.querySelector("#responsive-bar").requestSubmit()');
+  await waitFor(() => matches(420, 720), 'custom CSS viewport');
+  await ui('document.querySelector("#responsive").click()');
+  await waitFor(async () => !(await state()).viewport, 'responsive mode disabled');
   await ui('document.querySelector("#devtools").click()');
   await waitFor(() => window.contentView.children.length === 1, 'DevTools dock closed');
   assert.equal(window.contentView.children[0].getBounds().width, window.getContentSize()[0]);
-  await ui('document.querySelector("#devtools").click()');
+  const [x, y] = await page.executeJavaScript(`(() => {
+    const bounds = document.querySelector('a').getBoundingClientRect();
+    return [Math.floor(bounds.left + bounds.width / 2), Math.floor(bounds.top + bounds.height / 2)];
+  })()`);
+  const nativePopup = Menu.prototype.popup;
+  try {
+    // A headless run cannot choose a native menu entry with the desktop pointer.
+    Menu.prototype.popup = function () {
+      this.items.find(item => item.label === 'Inspect element').click();
+    };
+    page.emit('context-menu', {}, {x, y});
+  } finally {
+    Menu.prototype.popup = nativePopup;
+  }
   await waitFor(() => window.contentView.children.length === 2 &&
-    window.contentView.children.at(-1).webContents.getURL().startsWith('devtools://'), 'DevTools dock reopened');
+    window.contentView.children.at(-1).webContents.getURL().startsWith('devtools://'), 'Inspect element reopened the dock');
+  const inspectView = window.contentView.children.at(-1);
+  const selectedElement = `(async () => {
+    const [{Context}, {DOMModel}] = await Promise.all([
+      import('./ui/legacy/legacy.js'), import('./core/sdk/sdk.js')
+    ]);
+    return Context.Context.instance().flavor(DOMModel.DOMNode)?.localName();
+  })()`;
+  await waitFor(async () => (await inspectView.webContents.executeJavaScript(selectedElement)) === 'a',
+    'Inspect element selected the local link');
+  assert.equal(BrowserWindow.getAllWindows().length, 1);
 
   await ui('document.querySelector("#reset").click()');
   assert.equal(await ui('document.querySelector("#reset-view").hidden'), false);
@@ -131,13 +171,30 @@ async function smoke() {
   assert.notEqual(currentPage().session, oldSession);
   assert.deepEqual(await currentPage().session.cookies.get({url: origin}), []);
   const adminPage = currentPage();
-  const adminWorkspace = (await state()).workspaceId;
+  const adminState = await state();
+  const adminWorkspace = adminState.workspaceId;
+  const openRename = () => ui('document.querySelector("#reset").click(); document.querySelector("#rename-workspace").click()');
+  const submitName = name => ui('document.querySelector("#workspace-name").value = ' +
+    JSON.stringify(name) + '; document.querySelector("#rename-form").requestSubmit()');
+  await openRename();
+  await submitName('  Admin  ');
+  await waitFor(async () => (await state()).workspaces.find(item => item.id === adminWorkspace)?.name === 'Admin',
+    'workspace renamed from the privacy menu');
+  await waitFor(() => ui('document.querySelector("#reset-view").hidden'), 'rename menu closed');
+  assert.equal((await state()).active, adminState.active);
+  assert.equal(currentPage(), adminPage);
   await adminPage.executeJavaScript('localStorage.setItem("role", "admin")');
   await adminPage.session.cookies.set({url: origin, name: 'role', value: 'admin'});
 
   await ui('document.querySelector("#reset").click(); document.querySelector("#new-workspace").click()');
   await waitFor(async () => (await state()).workspaces.length === 2, 'second workspace created');
   const userWorkspace = (await state()).workspaceId;
+  await openRename();
+  await submitName('admin');
+  await waitFor(() => ui('document.querySelector("#rename-error").textContent.includes("already in use")'), 'duplicate name rejected');
+  await submitName('Guest');
+  await waitFor(() => ui('document.querySelector("#reset-view").hidden'), 'guest rename saved');
+  assert.equal((await state()).workspaces.find(item => item.id === userWorkspace).name, 'Guest');
   await visit(origin + '/next');
   await waitFor(async () => (await state()).site?.origin === origin, 'same origin in second workspace');
   const userPage = currentPage();
@@ -216,7 +273,7 @@ async function smoke() {
   assert.equal((await adminPage.session.cookies.get({url: origin, name: 'role'}))[0].value, 'admin');
   assert.equal(await adminPage.executeJavaScript('localStorage.getItem("role")'), 'admin');
   assert.notEqual(adminWorkspace, userWorkspace);
-  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, history, copy, tabs, redirect policy, workspace isolation and site reset');
+  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, history, copy, tabs, redirect policy, workspace isolation and site reset');
 }
 
 smoke().then(
