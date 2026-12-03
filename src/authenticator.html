@@ -9,22 +9,30 @@
   <script src="./authenticator-ui.js" defer></script>
 </head>
 <body>
+  <header class="toolbar">
+    <div class="brand"><span aria-hidden="true">li.</span> Lilibrowser</div>
+    <button id="add-account" class="primary" type="button" hidden><span aria-hidden="true">+</span> Add account</button>
+  </header>
   <main>
     <h1>Authenticator</h1>
-    <p>Generate sign-in codes for accounts you add.</p>
     <p id="availability" role="status" hidden></p>
+    <p id="empty" hidden>No accounts yet. Add a setup key or TOTP link to begin.</p>
     <ul id="accounts" aria-label="Authenticator accounts"></ul>
-    <details id="add-account" hidden>
-      <summary>Add account</summary>
-      <form id="setup">
-        <label for="label">Account name</label>
-        <input id="label" maxlength="80" autocomplete="off" placeholder="Optional for setup links">
-        <label for="setup-key">Setup key or TOTP link</label>
-        <input id="setup-key" type="password" autocomplete="off" spellcheck="false" maxlength="4096" required>
-        <button type="submit">Save account</button>
-      </form>
-    </details>
     <p id="message" role="status"></p>
   </main>
+  <dialog id="setup-dialog" aria-labelledby="setup-title">
+    <form id="setup">
+      <h2 id="setup-title">Add account</h2>
+      <label for="label">Account name</label>
+      <input id="label" maxlength="80" autocomplete="off" placeholder="Optional for setup links" autofocus>
+      <label for="setup-key">Setup key or TOTP link</label>
+      <input id="setup-key" type="password" autocomplete="off" spellcheck="false" maxlength="4096" required>
+      <p id="setup-message" role="status"></p>
+      <div class="actions">
+        <button type="button" id="cancel-setup">Cancel</button>
+        <button type="submit" class="primary" id="save-account">Save account</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

@@ -79,11 +79,18 @@ async function smoke() {
       .includes(safeStorage.getSelectedStorageBackend()));
   assert.equal(vaultState.ok, secureBackend);
   if (secureBackend) {
-    const added = await vaultAction('add', {label: 'Smoke fixture', setup: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'});
-    assert.equal(added.ok, true);
-    const account = (await vaultAction('list')).accounts.find(item => item.label === 'Smoke fixture');
+    await waitFor(() => vaultUI('!document.querySelector("#add-account").hidden'), 'add account available');
+    await vaultUI('document.querySelector("#add-account").click();' +
+      'document.querySelector("#label").value = "Smoke fixture: Personal";' +
+      'document.querySelector("#setup-key").value = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";' +
+      'document.querySelector("#setup").requestSubmit();');
+    await waitFor(() => vaultUI('document.querySelector(".code") !== null'), 'saved code rendered');
+    const account = (await vaultAction('list')).accounts.find(item => item.label === 'Smoke fixture: Personal');
     assert.match(account.code, /^\d{6}$/);
     assert.equal('secret' in account, false);
+    assert.equal(await vaultUI('document.querySelector(".account-detail").textContent'), 'Personal');
+    assert.match(await vaultUI('document.querySelector(".code").textContent'), /^\d{3} \d{3}$/);
+    assert.equal(await vaultUI('document.querySelector("progress").max'), 30);
     const encrypted = await readFile(path.join(testProfile, 'authenticator.vault'));
     assert.equal(encrypted.includes(Buffer.from('Smoke fixture')), false);
     vaultWindow.close();
@@ -93,7 +100,11 @@ async function smoke() {
     vaultWindow = BrowserWindow.getAllWindows().find(item => item !== window);
     await waitFor(() => vaultWindow.webContents.getURL().endsWith('/authenticator.html'), 'saved vault UI loaded');
     assert.ok((await vaultAction('list')).accounts.some(item => item.id === account.id));
-    assert.equal((await vaultAction('remove', account.id)).ok, true);
+    await waitFor(() => vaultUI('document.querySelector(".account-options summary") !== null'), 'saved account options shown');
+    await vaultUI('document.querySelector(".account-options summary").click();' +
+      'document.querySelector(".option-menu button").click();' +
+      'document.querySelector(".option-menu button:nth-child(2)").click();');
+    await waitFor(async () => !(await vaultAction('list')).accounts.some(item => item.id === account.id), 'account removed from menu');
     console.log('Authenticator vault save, reopen and delete passed with the available encryption backend.');
   } else {
     assert.match(vaultState.message, /Secure OS storage is unavailable/);

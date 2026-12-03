@@ -96,7 +96,7 @@ ipcMain.handle('authenticator:action', async (event, action, value) => {
     if (action === 'list') {
       const now = Date.now();
       return {ok: true, accounts: saved.map(({id, label, ...settings}) => ({
-        id, label, ...currentCode(settings, now)
+        id, label, period: settings.period, ...currentCode(settings, now)
       }))};
     }
     const account = saved.find(item => item.id === value);

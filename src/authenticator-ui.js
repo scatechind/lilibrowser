@@ -1,5 +1,10 @@
 const find = id => document.getElementById(id);
 const list = find('accounts');
+const addAccount = find('add-account');
+const dialog = find('setup-dialog');
+const setupMessage = find('setup-message');
+const saveAccount = find('save-account');
+const cancelSetup = find('cancel-setup');
 const rows = new Map();
 let refreshGeneration = 0;
 
@@ -21,45 +26,85 @@ function button(label, handler) {
 
 function createRow(account) {
   const row = document.createElement('li');
-  const label = document.createElement('strong');
-  const code = document.createElement('span');
-  const remaining = document.createElement('span');
-  const controls = document.createElement('div');
-  label.textContent = account.label;
-  code.className = 'code';
-  remaining.className = 'remaining';
-  controls.className = 'controls';
+  row.className = 'account';
+  const heading = document.createElement('div');
+  heading.className = 'account-heading';
+  const identity = document.createElement('div');
+  const name = document.createElement('h2');
+  name.className = 'account-name';
+  const separator = account.label.indexOf(':');
+  const detailText = separator > 0 ? account.label.slice(separator + 1).trim() : '';
+  name.textContent = detailText ? account.label.slice(0, separator).trim() : account.label;
+  identity.append(name);
+  if (detailText) {
+    const detail = document.createElement('span');
+    detail.className = 'account-detail';
+    detail.textContent = detailText;
+    identity.append(detail);
+  }
 
-  const copy = button('Copy', async () => {
-    const result = await action('copy', account.id);
-    find('message').textContent = result.ok ? 'Code copied.' : result.message;
-  });
-  const remove = button('Remove', () => {
-    copy.hidden = remove.hidden = true;
+  const options = document.createElement('details');
+  options.className = 'account-options';
+  options.name = 'account-options';
+  const summary = document.createElement('summary');
+  summary.textContent = '⋯';
+  summary.setAttribute('aria-label', 'Options for ' + account.label);
+  const menu = document.createElement('div');
+  menu.className = 'option-menu';
+
+  const remove = button('Remove account', () => {
+    remove.hidden = true;
     confirmRemove.hidden = cancel.hidden = false;
     cancel.focus();
   });
   const confirmRemove = button('Confirm removal', async () => {
-    confirmRemove.disabled = true;
+    confirmRemove.disabled = cancel.disabled = true;
     const result = await action('remove', account.id);
     find('message').textContent = result.ok ? 'Account removed.' : result.message;
     if (result.ok) {
       await refresh();
-      find('add-account').querySelector('summary').focus();
+      addAccount.focus();
     } else {
-      confirmRemove.disabled = false;
+      confirmRemove.disabled = cancel.disabled = false;
     }
   });
   const cancel = button('Cancel', () => {
-    confirmRemove.hidden = cancel.hidden = true;
-    copy.hidden = remove.hidden = false;
-    remove.focus();
+    options.open = false;
+    summary.focus();
   });
   confirmRemove.hidden = cancel.hidden = true;
-  controls.append(copy, remove, confirmRemove, cancel);
-  row.append(label, document.createElement('br'), code, remaining, controls);
+  options.addEventListener('toggle', () => {
+    if (options.open) return;
+    remove.hidden = false;
+    confirmRemove.hidden = cancel.hidden = true;
+  });
+  menu.append(remove, confirmRemove, cancel);
+  options.append(summary, menu);
+  heading.append(identity, options);
+
+  const codeRow = document.createElement('div');
+  codeRow.className = 'code-row';
+  const code = document.createElement('span');
+  code.className = 'code';
+  const copy = button('Copy', async () => {
+    const result = await action('copy', account.id);
+    find('message').textContent = result.ok ? 'Code copied.' : result.message;
+  });
+  copy.className = 'copy';
+  copy.setAttribute('aria-label', 'Copy code for ' + account.label);
+  codeRow.append(code, copy);
+
+  const timeRow = document.createElement('div');
+  timeRow.className = 'time-row';
+  const progress = document.createElement('progress');
+  progress.max = account.period;
+  progress.setAttribute('aria-hidden', 'true');
+  const remaining = document.createElement('span');
+  remaining.className = 'remaining';
+  timeRow.append(progress, remaining);
+  row.append(heading, codeRow, timeRow);
   list.append(row);
-  return {row, code, remaining};
+  return {row, code, progress, remaining};
 }
 
 async function refresh() {
@@ -68,8 +113,9 @@ async function refresh() {
   if (generation !== refreshGeneration) return;
   find('availability').hidden = result.ok;
   find('availability').textContent = result.ok ? '' : result.message;
-  find('add-account').hidden = !result.ok;
+  addAccount.hidden = !result.ok;
   const accounts = result.ok ? result.accounts : [];
+  find('empty').hidden = !result.ok || accounts.length > 0;
   const active = new Set(accounts.map(account => account.id));
   for (const [id, item] of rows) {
     if (active.has(id)) continue;
@@ -79,29 +125,43 @@ async function refresh() {
   for (const account of accounts) {
     const item = rows.get(account.id) ?? createRow(account);
     rows.set(account.id, item);
-    item.code.textContent = account.code;
-    item.remaining.textContent = account.secondsLeft + ' s';
+    const half = account.code.length / 2;
+    const code = account.code.slice(0, half) + ' ' + account.code.slice(half);
+    if (item.code.textContent !== code) item.code.textContent = code;
+    item.progress.value = account.secondsLeft;
+    item.remaining.textContent = account.secondsLeft + 's';
   }
 }
 
+addAccount.addEventListener('click', () => dialog.showModal());
+cancelSetup.addEventListener('click', () => dialog.close());
+dialog.addEventListener('cancel', event => {
+  if (saveAccount.disabled) event.preventDefault();
+});
+dialog.addEventListener('close', () => {
+  find('setup').reset();
+  setupMessage.textContent = '';
+});
+
 find('setup').addEventListener('submit', async event => {
   event.preventDefault();
-  const save = event.submitter;
-  if (save?.disabled) return;
-  if (save) save.disabled = true;
-  const key = find('setup-key');
-  const result = await action('add', {label: find('label').value, setup: key.value});
-  key.value = '';
-  find('message').textContent = result.ok ? 'Account added.' : result.message;
-  if (result.ok) {
-    event.target.reset();
-    find('add-account').open = false;
-    find('add-account').querySelector('summary').focus();
-    await refresh();
-  } else {
-    key.focus();
+  if (saveAccount.disabled) return;
+  saveAccount.disabled = cancelSetup.disabled = true;
+  try {
+    const key = find('setup-key');
+    const result = await action('add', {label: find('label').value, setup: key.value});
+    key.value = '';
+    if (result.ok) {
+      dialog.close();
+      find('message').textContent = 'Account added.';
+      await refresh();
+    } else {
+      setupMessage.textContent = result.message;
+      key.focus();
+    }
+  } finally {
+    saveAccount.disabled = cancelSetup.disabled = false;
   }
-  if (save) save.disabled = false;
 });
 
 refresh();
