@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Lilibrowser, browser desktop untuk developer dengan workspace privat, akses localhost, dan DevTools.">
+  <meta name="theme-color" content="#f7f6f2">
+  <title>Lilibrowser — Browser untuk developer</title>
+  <link rel="icon" href="./assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="./site.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./"><span aria-hidden="true">li.</span> Lilibrowser</a>
+    <nav aria-label="Navigasi">
+      <a href="#fitur">Fitur</a>
+      <a href="#coba">Cara mencoba</a>
+      <a href="https://github.com/scatechind/lilibrowser">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="judul">
+      <div class="intro">
+        <h1 id="judul">Browser untuk<br>developer.</h1>
+        <p>Buka localhost, inspeksi halaman, dan uji akun berbeda dalam workspace privat. Semua kontrol ada di satu bilah bawah.</p>
+        <a class="primary" href="#coba">Coba Lilibrowser <span aria-hidden="true">↓</span></a>
+      </div>
+      <figure class="preview">
+        <img src="./assets/lilibrowser-desktop.png" alt="Tab baru Lilibrowser dengan latar gading, pintasan localhost di tengah, dan bilah kontrol di bawah" width="880" height="660">
+      </figure>
+    </section>
+    <section class="features" id="fitur" aria-labelledby="fitur-judul">
+      <h2 id="fitur-judul">Untuk alur kerja harian</h2>
+      <div class="feature-list">
+        <article><h3>Workspace privat</h3><p>Jalankan dua sesi di URL yang sama dengan cookie dan penyimpanan terpisah. Akhiri workspace untuk membuang data sesinya.</p></article>
+        <article><h3>DevTools di panel kanan</h3><p>Tekan <kbd>F12</kbd> untuk membuka inspector Chromium berdampingan dengan halaman yang sedang kamu kerjakan.</p></article>
+        <article><h3>Reset satu situs</h3><p>Bersihkan data situs aktif lalu muat ulang halaman. Workspace lain tetap tersedia.</p></article>
+      </div>
+    </section>
+    <section class="try" id="coba" aria-labelledby="coba-judul">
+      <div>
+        <h2 id="coba-judul">Coba dari kode sumber</h2>
+        <p>Butuh Node.js 22.12 atau lebih baru dan desktop yang mendukung sandbox Chromium.</p>
+        <a href="https://github.com/scatechind/lilibrowser#menjalankan">Lihat panduan di GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+      <pre><code>git clone https://github.com/scatechind/lilibrowser.git
+cd lilibrowser
+npm ci
+npm start</code></pre>
+    </section>
+  </main>
+  <footer>Lilibrowser <a href="https://github.com/scatechind/lilibrowser">Kode sumber ↗</a></footer>
+</body>
+</html>
