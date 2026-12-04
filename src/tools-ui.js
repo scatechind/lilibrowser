@@ -140,3 +140,5 @@ for (const [id, transform] of [['encode-base64', encodeBase64], ['decode-base64'
   get(id).addEventListener('click', () => run('base64-output', () =>
     transform(get('base64-input').value, get('base64-alphabet').value === 'url')));
 }
+
+window.toolsClipboard.onSelect(name => toolButtons.find(button => button.dataset.tool === name)?.click());

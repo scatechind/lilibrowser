@@ -511,7 +511,59 @@ async function smoke() {
   assert.equal((await state()).split, null);
   assert.equal((await state()).active, rightId);
   assert.equal(rightView.getBounds().width, window.getContentSize()[0]);
-  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, developer tools, find in page, history, refresh, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
+  const previousProjectSession = rightView.webContents.session;
+  await previousProjectSession.cookies.set({url: devOrigin, name: 'project-fixture', value: 'previous'});
+  press('K', [primary]);
+  await waitFor(() => BrowserWindow.getAllWindows().length === 2, 'command palette shortcut opened');
+  const commandWindow = () => BrowserWindow.getAllWindows().find(item => item !== window);
+  const paletteUI = script => commandWindow().webContents.executeJavaScript(script);
+  const searchCommand = query => paletteUI('(() => { const field = document.querySelector("#command-search"); field.value = ' +
+    JSON.stringify(query) + '; field.dispatchEvent(new Event("input")); })()');
+  await waitFor(() => paletteUI('document.querySelectorAll("#command-results button").length > 0'), 'palette commands loaded');
+  await searchCommand('new project');
+  await paletteUI('document.querySelector("#command-results button").click()');
+  const urls = [devOrigin + '/next', origin + '/next', origin + '/lazy'];
+  await paletteUI('document.querySelector("#project-name").value = "Smoke project";' +
+    'document.querySelector("#project-urls").value = ' + JSON.stringify(urls.join('\n')) + ';' +
+    'document.querySelector("#project-split").checked = true;' +
+    'document.querySelector("#project-form").requestSubmit()');
+  await waitFor(() => paletteUI('document.querySelector("#project-form").hidden'), 'preset saved');
+  const rejectedPreset = await paletteUI('window.palette.action("save-preset", ' +
+    JSON.stringify({name: 'Invalid preset', urls: ['https://fixture:fake@dev.test/'], split: false}) + ')');
+  assert.equal(rejectedPreset.ok, false);
+  const persisted = JSON.parse(await readFile(path.join(testProfile, 'project-presets.json'), 'utf8'));
+  assert.deepEqual(persisted.presets[0].urls, urls);
+  assert.deepEqual(Object.keys(persisted.presets[0]).sort(), ['id', 'name', 'split', 'urls']);
+  await searchCommand('smoke project');
+  await paletteUI('document.querySelector("#command-search").dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))');
+  await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'project launched from palette');
+  await waitFor(async () => (await state()).tabs.filter(tab => tab.hasPage && !tab.pending).length === 2, 'project split pages loaded');
+  const project = await state();
+  assert.equal(project.tabs.length, 3);
+  assert.deepEqual(project.split, project.tabs.slice(0, 2).map(tab => tab.id));
+  assert.equal(project.tabs[2].hasPage, false);
+  const projectView = window.contentView.children.find(view => view.getVisible() && view.webContents.getURL() === urls[0]);
+  assert.notEqual(projectView.webContents.session, previousProjectSession);
+  assert.equal((await projectView.webContents.session.cookies.get({url: devOrigin, name: 'project-fixture'})).length, 0);
+
+  await ui('document.querySelector("#open-palette").click()');
+  await waitFor(() => commandWindow()?.webContents.getURL().endsWith('/palette.html'), 'palette reopened');
+  await waitFor(() => paletteUI('document.querySelectorAll("#command-results button").length > 0'), 'saved preset reloaded');
+  await searchCommand('edit smoke project');
+  await paletteUI('document.querySelector("#command-results button").click(); document.querySelector("#project-name").value = "Renamed project";' +
+    'document.querySelector("#project-form").requestSubmit()');
+  await waitFor(() => paletteUI('document.querySelector("#project-form").hidden'), 'preset edit saved');
+  const edited = JSON.parse(await readFile(path.join(testProfile, 'project-presets.json'), 'utf8'));
+  assert.equal(edited.presets[0].name, 'Renamed project');
+  assert.deepEqual(edited.presets[0].urls, urls);
+  await searchCommand('timestamp');
+  await paletteUI('document.querySelector("#command-results button").click()');
+  await waitFor(async () => (await state()).toolsOpen && BrowserWindow.getAllWindows().length === 1, 'tool opened from palette');
+  const timestampView = window.contentView.children.at(-1);
+  await waitFor(async () => timestampView.webContents.getURL().endsWith('/tools.html') &&
+    await timestampView.webContents.executeJavaScript('!document.querySelector("#timestamp").hidden'), 'timestamp tool selected');
+  await command('open-tools');
+  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, developer tools, project presets, command palette, find in page, history, refresh, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
 }
 
 smoke().then(

@@ -212,6 +212,7 @@ find('address-form').addEventListener('submit', async event => {
 for (const id of ['back', 'forward', 'reload', 'devtools']) {
   find(id).addEventListener('click', () => action(id));
 }
+find('open-palette').addEventListener('click', () => action('open-palette'));
 find('open-tools').addEventListener('click', () => action('open-tools'));
 find('authenticator').addEventListener('click', () => action('authenticator'));
 find('find-page').addEventListener('click', () => action('open-find'));
@@ -321,7 +322,7 @@ function showPrivacy(visible) {
   renameId = undefined;
   renameError.textContent = '';
   reset.setAttribute('aria-expanded', String(visible));
-  for (const selector of ['.navigation', '.tabs', '.address-slot', '#open-tools', '#authenticator', '#find-page', '#devtools', '#split-toggle', '#split-view', '#responsive', '#responsive-bar', '#side-panel-divider', '#reset']) {
+  for (const selector of ['.navigation', '.tabs', '.address-slot', '#open-palette', '#open-tools', '#authenticator', '#find-page', '#devtools', '#split-toggle', '#split-view', '#responsive', '#responsive-bar', '#side-panel-divider', '#reset']) {
     document.querySelector(selector).inert = visible;
   }
   (visible ? workspaceSelect : reset).focus();
@@ -383,6 +384,7 @@ find('confirm-reset').addEventListener('click', async () => {
   if ((await action('reset'))?.ok) notify('Workspace ended');
 });
 
+if (!navigator.platform.startsWith('Mac')) find('open-palette').textContent = 'Ctrl K';
 if (navigator.platform.startsWith('Mac')) {
   find('address-key').textContent = '⌘ L';
   find('back').title = 'Go back (⌘ + [)';

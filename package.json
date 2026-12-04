@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.cjs",
-    "check": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/ui.js && node --check src/authenticator.cjs && node --check src/authenticator-preload.cjs && node --check src/authenticator-ui.js && node --check src/tools-window.cjs && node --check src/tools-preload.cjs && node --check src/tool-operations.js && node --check src/tools-ui.js && npm test",
+    "check": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/ui.js && node --check src/authenticator.cjs && node --check src/authenticator-preload.cjs && node --check src/authenticator-ui.js && node --check src/tools-window.cjs && node --check src/tools-preload.cjs && node --check src/tool-operations.js && node --check src/tools-ui.js && node --check src/project-presets.cjs && node --check src/palette-window.cjs && node --check src/palette-preload.cjs && node --check src/palette-ui.js && npm test",
     "smoke": "electron test/desktop-smoke.cjs",
     "package": "node scripts/package.mjs"
   },

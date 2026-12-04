@@ -37,4 +37,13 @@ function createToolsView(onFailure) {
   return view;
 }
 
-module.exports = {createToolsView};
+function selectTool(view, section) {
+  const contents = view.webContents;
+  const choose = () => {
+    if (!contents.isDestroyed()) contents.send('tools:select', section);
+  };
+  if (contents.isLoadingMainFrame() || !contents.getURL()) contents.once('did-finish-load', choose);
+  else choose();
+}
+
+module.exports = {createToolsView, selectTool};

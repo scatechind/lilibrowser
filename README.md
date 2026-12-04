@@ -42,6 +42,12 @@ Electron mengunduh runtime resmi saat pertama kali dipanggil. Pada Linux, gunaka
 - **Private → Clear site data** menampilkan origin untuk dikonfirmasi, lalu membersihkan penyimpanan situs dan memuat ulang tab aktif. Cookie mengikuti cakupan domain Chromium, termasuk cookie yang dipakai bersama oleh beberapa port atau subdomain. Tab yang pernah memuat origin tersebut, termasuk di iframe, dibuat ulang saat dipilih kembali. Riwayat navigasi dan penyimpanan sementara per tab dimulai ulang untuk tab yang dibuat ulang.
 - **Private → End workspace** menutup tab dan menghapus data workspace aktif. Workspace lain tetap tersedia.
 
+## Project Presets dan Command Palette
+
+Tekan **Ctrl/⌘+K** atau klik tombol pintasannya di bilah bawah untuk mencari tool, mengaktifkan Split View, atau pindah workspace. Pilih **New project preset**, masukkan nama dan URL, lalu simpan. Centang **Split View** untuk membuka dua URL pertama berdampingan. Untuk mengubah atau menghapus preset, cari **Edit** diikuti nama preset.
+
+Memilih preset membuka workspace privat baru. Preset hanya menyimpan nama, URL yang kamu masukkan, dan pilihan Split View di komputer ini. Cookie, penyimpanan situs, dan riwayat tab tidak ikut disimpan. Tab lain dimuat saat dipilih.
+
 ## Tools lokal
 
 Klik **Tools** di bilah bawah untuk membuka panel kanan di samping halaman aktif. Geser pembatas untuk menyesuaikan lebarnya, lalu klik **Tools** lagi untuk menutup. DevTools dan Tools bergantian memakai panel kanan. Panel Tools tetap terbuka saat pindah tab dan ditutup saat pindah workspace. Panel berisi **JSON Formatter** (format atau minify), **Password Generator** (pilih panjang dan jenis karakter), dan **URL Encoder / Decoder** (untuk komponen seperti nilai query), **Timestamp Converter** (jam live, Unix, UTC, waktu lokal, dan ISO 8601 dua arah), **Text & JSON Diff**, **JWT Inspector**, dan **Base64 / Base64URL**. JSON Diff mengabaikan spasi serta urutan key objek. JWT Inspector menampilkan header, payload, dan waktu klaim. Signature JWT tidak diverifikasi. Input dan hasil diproses di jendela aplikasi, tanpa dikirim ke server atau disimpan ke disk. Tombol **Copy** menyalin hasil ke clipboard saat kamu memintanya.

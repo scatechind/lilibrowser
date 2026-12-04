@@ -1,0 +1,11 @@
+body { padding-top: 18px; }
+#command-search { display: block; width: 100%; margin: 7px 0 12px; padding: 8px; border: 1px solid var(--line); border-radius: 5px; background: #fcfbf8; }
+#command-results { list-style: none; margin: 0; padding: 0 2px; max-height: 295px; overflow: auto; }
+#command-results button { display: flex; justify-content: space-between; gap: 8px; width: 100%; border-color: transparent; text-align: left; white-space: normal; }
+#command-results button[aria-selected="true"] { border-color: var(--green); background: #e8eee5; }
+.command-kind { color: var(--muted); font-size: 11px; white-space: nowrap; }
+#project-form { display: grid; gap: 10px; }
+#project-form h1 { margin: 0 0 4px; }
+#project-form input[type="text"] { display: block; width: 100%; margin-top: 5px; }
+#project-form .actions { margin: 0; }
+#palette-status, #no-commands { margin: 10px 0; color: var(--muted); }

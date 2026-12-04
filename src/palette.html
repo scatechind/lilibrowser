@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Lilibrowser Commands</title>
+  <link rel="stylesheet" href="./tools.css">
+  <link rel="stylesheet" href="./palette.css">
+  <script src="./palette-ui.js" defer></script>
+</head>
+<body>
+  <main>
+    <section id="commands">
+      <label for="command-search">Commands</label>
+      <input type="search" id="command-search" role="combobox" aria-controls="command-results" aria-expanded="true" aria-autocomplete="list" placeholder="Find tools, projects, or workspaces" autocomplete="off" autofocus>
+      <ul id="command-results" role="listbox" aria-label="Matching commands"></ul>
+      <p id="no-commands" hidden>No matching commands.</p>
+    </section>
+    <form id="project-form" hidden>
+      <h1 id="project-title">New project preset</h1>
+      <label>Name<input id="project-name" type="text" maxlength="40" required></label>
+      <label>URLs, one per line<textarea id="project-urls" rows="5" maxlength="26000" required placeholder="http://localhost:3000&#10;https://staging.example.com"></textarea></label>
+      <label><input id="project-split" type="checkbox"> Show the first two URLs in Split View</label>
+      <div class="actions">
+        <button type="submit" class="primary">Save preset</button>
+        <button id="project-back" type="button">Back</button>
+        <button id="project-delete" type="button" hidden>Delete preset</button>
+        <button id="project-confirm-delete" type="button" hidden>Confirm delete</button>
+      </div>
+    </form>
+    <p id="palette-status" role="status"></p>
+  </main>
+</body>
+</html>

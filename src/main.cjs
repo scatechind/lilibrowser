@@ -4,7 +4,9 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {canNavigate, resolveAddress} = require('./navigation.cjs');
 const {openAuthenticator} = require('./authenticator.cjs');
-const {createToolsView} = require('./tools-window.cjs');
+const {createToolsView, selectTool} = require('./tools-window.cjs');
+const {openPalette} = require('./palette-window.cjs');
+const {listPresets, savePreset, deletePreset} = require('./project-presets.cjs');
 
 const shellPath = path.join(__dirname, 'index.html');
 const shellURL = pathToFileURL(shellPath).href;
@@ -214,12 +216,19 @@ function createSession() {
   return current;
 }
 
-function makeWorkspace() {
+function makeWorkspace(preferredName) {
   const id = randomUUID();
-  let name;
-  do {
-    name = 'Workspace ' + nextWorkspace++;
-  } while (workspaceNameInUse(name));
+  let name = preferredName;
+  if (name) {
+    for (let number = 2; workspaceNameInUse(name); number++) {
+      const suffix = ' (' + number + ')';
+      name = preferredName.slice(0, 40 - suffix.length) + suffix;
+    }
+  } else {
+    do {
+      name = 'Workspace ' + nextWorkspace++;
+    } while (workspaceNameInUse(name));
+  }
   const item = {id, name, tabs: new Map(), active: undefined, split: null, session: createSession()};
   workspaces.set(id, item);
   return item;
@@ -252,6 +261,67 @@ function switchWorkspace(id) {
   workspace = next;
   if (workspace.active) selectTab(workspace.active);
   else addTab();
+}
+
+function openProject(id) {
+  const preset = listPresets().find(item => item.id === id);
+  if (!preset) return {ok: false, message: 'Project preset not found.'};
+  if (workspaces.size >= maxWorkspaces) return {ok: false, message: 'End a workspace before opening a new project.'};
+  closeFind();
+  closeInspector();
+  closeTools();
+  for (const tab of workspace.tabs.values()) tab.view?.setVisible(false);
+  workspace = makeWorkspace(preset.name);
+  const ids = preset.urls.map(url => {
+    const id = addTab(false);
+    const tab = workspace.tabs.get(id);
+    tab.url = url;
+    tab.title = new URL(url).hostname;
+    return id;
+  });
+  if (preset.split) workspace.split = ids.slice(0, 2);
+  selectTab(ids[0]);
+  if (preset.split) restorePage(workspace.tabs.get(ids[1]));
+  return {ok: true, close: true};
+}
+
+function paletteAction(name, value) {
+  if (resetting) return {ok: false, message: 'Session reset in progress.'};
+  try {
+    if (name === 'state') {
+      const workspacesForPalette = [...workspaces.values()].map(({id, name}) => ({id, name}));
+      try {
+        return {ok: true, presets: listPresets(), workspaces: workspacesForPalette};
+      } catch (error) {
+        return {ok: true, presets: [], workspaces: workspacesForPalette, storageError: error.message};
+      }
+    }
+    if (name === 'save-preset') {
+      savePreset(value);
+      return {ok: true};
+    }
+    if (name === 'delete-preset') {
+      deletePreset(value);
+      return {ok: true};
+    }
+    if (name === 'open-project') return openProject(value);
+    if (name === 'switch-workspace') {
+      if (!workspaces.has(value)) return {ok: false, message: 'Workspace not found.'};
+      switchWorkspace(value);
+      return {ok: true, close: true};
+    }
+    if (name === 'tool' && ['json', 'password', 'url', 'timestamp', 'diff', 'jwt', 'base64'].includes(value)) {
+      toggleTools(value);
+      return {ok: true, close: true};
+    }
+    if (name === 'split') {
+      const result = toggleSplit();
+      return {...result, close: result.ok};
+    }
+  } catch (error) {
+    return {ok: false, message: error.message};
+  }
+  return {ok: false, message: 'Unknown command.'};
 }
 
 function currentSite() {
@@ -469,9 +539,10 @@ function closeTools() {
   sendState();
 }
 
-function toggleTools() {
+function toggleTools(section) {
   if (toolsPanel) {
-    closeTools();
+    if (section) selectTool(toolsPanel, section);
+    else closeTools();
     return;
   }
   closeInspector();
@@ -479,6 +550,7 @@ function toggleTools() {
     if (toolsPanel === view) closeTools();
   });
   window.contentView.addChildView(toolsPanel);
+  if (section) selectTool(toolsPanel, section);
   toolsPanel.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && handleShortcut(input)) event.preventDefault();
   });
@@ -629,7 +701,9 @@ function handleShortcut(input) {
   const primary = input.control || input.meta;
   const key = input.key.toLowerCase();
   const tab = workspace.tabs.get(workspace.active);
-  if (!input.alt && (key === 'f5' || (primary && key === 'r'))) {
+  if (primary && !input.alt && !input.shift && key === 'k') {
+    openPalette(window, paletteAction);
+  } else if (!input.alt && (key === 'f5' || (primary && key === 'r'))) {
     reloadTab(tab, input.shift || (primary && key === 'f5'));
   } else if (input.alt && !primary && !input.shift && ['arrowleft', 'arrowright'].includes(key)) {
     moveHistory(tab, key === 'arrowleft' ? 'back' : 'forward');
@@ -681,6 +755,7 @@ ipcMain.handle('browser:action', (event, action, value) => {
     case 'toggle-split': return toggleSplit();
     case 'authenticator': openAuthenticator(window); break;
     case 'open-tools': toggleTools(); break;
+    case 'open-palette': openPalette(window, paletteAction); break;
     case 'open-find': openFind(tab); break;
     case 'close-find': closeFind(); break;
     case 'find-text': findText(value?.query, value?.forward !== false); break;
