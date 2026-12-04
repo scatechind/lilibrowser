@@ -6,7 +6,7 @@ const status = element('palette-status');
 const tools = [
   ['json', 'JSON Formatter'], ['password', 'Password Generator'], ['url', 'URL Encoder / Decoder'],
   ['timestamp', 'Timestamp Converter'], ['diff', 'Text & JSON Diff'], ['jwt', 'JWT Inspector'],
-  ['base64', 'Base64 / Base64URL']
+  ['base64', 'Base64 / Base64URL'], ['clock', 'Local Clock'], ['downloads', 'Downloads']
 ];
 let data = {presets: [], workspaces: [], features: {}};
 let matches = [];
@@ -34,6 +34,7 @@ function renderCommands() {
     {title: data.features.split ? 'Exit Split View' : 'Open Split View', kind: 'Browser', action: 'split'},
     {title: data.features.responsive ? 'Exit Responsive Mode' : 'Responsive Mode', kind: 'Browser', action: 'responsive'},
     {title: 'Find in Page', kind: 'Browser', action: 'find'},
+    {title: 'Reset Camera & Microphone Permissions', kind: 'Browser', action: 'reset-media'},
     {title: 'Private Workspace', kind: 'Browser', action: 'private'},
     {title: 'Authenticator (2FA)', kind: 'Browser', action: 'authenticator'},
     ...data.workspaces.map(item => ({title: item.name, kind: 'Switch workspace', action: 'switch-workspace', value: item.id})),
@@ -55,6 +56,7 @@ function renderCommands() {
     row.setAttribute('role', 'presentation');
     button.id = 'command-' + index;
     if (command.action) button.dataset.action = command.action;
+    if (typeof command.value === 'string') button.dataset.value = command.value;
     button.setAttribute('role', 'option');
     button.setAttribute('aria-selected', String(index === selected));
     if (index === selected) input.setAttribute('aria-activedescendant', button.id);

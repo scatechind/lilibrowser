@@ -379,7 +379,7 @@ if (navigator.platform.startsWith('Mac')) {
 }
 
 window.browser.onState(render);
-window.browser.onDownloadStatus(notify);
+window.browser.onNotice(notify);
 window.browser.onFocusAddress(focusAddress);
 window.browser.onFocusFind(() => {
   findInput.focus();

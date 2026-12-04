@@ -1,4 +1,4 @@
-const {app, BrowserWindow, WebContentsView, session, ipcMain, clipboard, Menu, nativeImage} = require('electron');
+const {app, BrowserWindow, WebContentsView, session, ipcMain, clipboard, Menu, nativeImage, shell, dialog, systemPreferences} = require('electron');
 const {randomUUID} = require('node:crypto');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -29,6 +29,7 @@ let window;
 let inspector;
 let pageFind;
 let resetting = false;
+let mediaPromptOpen = false;
 
 function sendState() {
   if (!window || window.isDestroyed()) return;
@@ -209,10 +210,99 @@ function closeTab(id) {
   else addTab();
 }
 
+function mediaOrigin(value) {
+  if (!canNavigate(value)) return null;
+  const url = new URL(value);
+  const local = url.hostname === 'localhost' || url.hostname.endsWith('.localhost') ||
+    /^127(?:\.\d+){3}$/.test(url.hostname) || url.hostname === '[::1]';
+  return url.protocol === 'https:' || local ? url.origin : null;
+}
+
+function requestingMediaSite(sourceSession, contents, details) {
+  if (resetting || workspace.session !== sourceSession || !details?.isMainFrame || !contents || contents.isDestroyed()) return null;
+  const tab = workspace.tabs.get(workspace.active);
+  if (tab?.view?.webContents !== contents || tab.pending || tab.error) return null;
+  const origin = mediaOrigin(details.requestingUrl);
+  if (!origin || origin !== mediaOrigin(contents.getURL()) ||
+      (details.securityOrigin && mediaOrigin(details.securityOrigin) !== origin)) return null;
+  return origin;
+}
+
+async function requestMedia(sourceSession, contents, permission, callback, details) {
+  const origin = permission === 'media' && requestingMediaSite(sourceSession, contents, details);
+  const types = details?.mediaTypes;
+  if (!origin || !Array.isArray(types) || !types.length || !types.every(type => type === 'audio' || type === 'video')) {
+    callback(false);
+    return;
+  }
+  const owner = workspace;
+  const allowed = owner.mediaPermissions.get(origin) ?? new Map();
+  if (types.every(type => allowed.get(type) === true)) {
+    callback(true);
+    return;
+  }
+  if (mediaPromptOpen || types.some(type => allowed.get(type) === false)) {
+    callback(false);
+    return;
+  }
+
+  const requested = [...new Set(types)].filter(type => !allowed.has(type));
+  const devices = requested.map(type => type === 'audio' ? 'microphone' : 'camera').join(' and ');
+  const signal = new AbortController();
+  mediaPromptOpen = true;
+  const stopPrompt = () => signal.abort();
+  contents.once('did-start-navigation', stopPrompt);
+  contents.once('destroyed', stopPrompt);
+  let granted = false;
+  try {
+    const result = await dialog.showMessageBox(window, {
+      type: 'question',
+      title: 'Site permissions',
+      message: 'Allow ' + devices + ' access?',
+      detail: origin + '\nThis choice applies to this private workspace.',
+      buttons: ['Deny', 'Allow in workspace'],
+      defaultId: 0, cancelId: 0, noLink: true, signal: signal.signal
+    });
+    const isCurrent = () => !signal.signal.aborted && owner === workspace &&
+      requestingMediaSite(sourceSession, contents, details) === origin;
+    if (isCurrent()) {
+      granted = result.response === 1;
+      if (granted && process.platform === 'darwin') {
+        for (const type of requested) {
+          if (!isCurrent() || !await systemPreferences.askForMediaAccess(type === 'audio' ? 'microphone' : 'camera')) {
+            granted = false;
+            break;
+          }
+        }
+      }
+      if (!isCurrent()) granted = false;
+      else {
+        for (const type of requested) allowed.set(type, granted);
+        owner.mediaPermissions.set(origin, allowed);
+      }
+    }
+  } catch {
+    granted = false;
+  } finally {
+    mediaPromptOpen = false;
+    if (!contents.isDestroyed()) {
+      contents.removeListener('did-start-navigation', stopPrompt);
+      contents.removeListener('destroyed', stopPrompt);
+    }
+    callback(granted);
+  }
+}
+
 function createSession() {
   const current = session.fromPartition('private-' + randomUUID(), {cache: false});
-  current.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  current.setPermissionCheckHandler(() => false);
+  current.setPermissionRequestHandler((contents, permission, callback, details) =>
+    requestMedia(current, contents, permission, callback, details));
+  current.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
+    if (permission !== 'media') return false;
+    const origin = requestingMediaSite(current, contents, details);
+    return Boolean(origin && origin === mediaOrigin(requestingOrigin) &&
+      workspace.mediaPermissions.get(origin)?.get(details.mediaType) === true);
+  });
   current.setDevicePermissionHandler(() => false);
   current.on('will-download', (event, item, contents) => handleDownload(current, event, item, contents));
   return current;
@@ -234,12 +324,17 @@ function handleDownload(sourceSession, event, item, contents) {
     title: origin ? 'Save download from ' + origin : 'Save download',
     defaultPath: path.join(app.getPath('downloads'), safeName)
   });
-  owner.downloads.add(item);
+  const record = {id: randomUUID(), name: safeName, origin, item, status: 'progressing', savedPath: ''};
+  owner.downloads.set(record.id, record);
   item.once('done', (_event, state) => {
-    owner.downloads.delete(item);
+    record.status = state;
+    if (state === 'completed') record.savedPath = item.getSavePath();
+    record.item = null;
+    const finished = [...owner.downloads.values()].filter(entry => !entry.item);
+    for (const entry of finished.slice(0, Math.max(0, finished.length - 50))) owner.downloads.delete(entry.id);
     if (owner !== workspace || resetting || !window || window.isDestroyed()) return;
     const labels = {completed: 'Download saved', interrupted: 'Download interrupted', cancelled: 'Download cancelled'};
-    window.webContents.send('browser:download-status', (labels[state] ?? 'Download finished') + ': ' + safeName);
+    window.webContents.send('browser:notice', (labels[state] ?? 'Download finished') + ': ' + safeName);
   });
 
   // An attachment has no document commit, so keep the last page visible.
@@ -252,6 +347,33 @@ function handleDownload(sourceSession, event, item, contents) {
     tab.view.setVisible(Boolean(tab.url));
     sendState();
   }
+}
+
+function downloadsAction(owner, name, id) {
+  if (owner !== workspace || resetting) return {ok: false, message: 'Workspace changed.'};
+  if (name === 'list') {
+    const items = [...owner.downloads.values()].reverse().map(record => ({
+      id: record.id,
+      name: record.name,
+      origin: record.origin,
+      status: record.item ? record.item.getState() : record.status,
+      received: record.item?.getReceivedBytes() ?? null,
+      total: record.item?.getTotalBytes() ?? null,
+      canCancel: Boolean(record.item),
+      canReveal: Boolean(record.savedPath)
+    }));
+    return {ok: true, items};
+  }
+  const record = owner.downloads.get(id);
+  if (name === 'cancel' && record?.item) {
+    record.item.cancel();
+    return {ok: true};
+  }
+  if (name === 'reveal' && record?.savedPath) {
+    shell.showItemInFolder(record.savedPath);
+    return {ok: true};
+  }
+  return {ok: false, message: 'That download action is unavailable.'};
 }
 
 function makeWorkspace(preferredName) {
@@ -267,7 +389,7 @@ function makeWorkspace(preferredName) {
       name = 'Workspace ' + nextWorkspace++;
     } while (workspaceNameInUse(name));
   }
-  const item = {id, name, tabs: new Map(), active: undefined, split: null, downloads: new Set(), session: createSession()};
+  const item = {id, name, tabs: new Map(), active: undefined, split: null, downloads: new Map(), mediaPermissions: new Map(), session: createSession()};
   workspaces.set(id, item);
   return item;
 }
@@ -355,7 +477,7 @@ function paletteAction(name, value) {
       switchWorkspace(value);
       return {ok: true, close: true};
     }
-    if (name === 'tool' && ['json', 'password', 'url', 'timestamp', 'diff', 'jwt', 'base64'].includes(value)) {
+    if (name === 'tool' && ['json', 'password', 'url', 'timestamp', 'diff', 'jwt', 'base64', 'clock', 'downloads'].includes(value)) {
       toggleTools(value);
       return {ok: true, close: true};
     }
@@ -376,6 +498,14 @@ function paletteAction(name, value) {
     if (name === 'find') {
       if (!currentSite()) return {ok: false, message: 'Open a page to find text.'};
       return {ok: true, close: true, afterClose: () => openFind(tab)};
+    }
+    if (name === 'reset-media') {
+      const site = currentSite();
+      if (!site || !workspace.mediaPermissions.has(site.origin)) {
+        return {ok: false, message: 'No camera or microphone choice is saved for this site.'};
+      }
+      const owner = workspace;
+      return {ok: true, close: true, afterClose: () => resetMediaPermissions(owner, site.origin)};
     }
     if (name === 'private') {
       return {ok: true, close: true, afterClose: () => window.webContents.send('browser:open-privacy')};
@@ -400,6 +530,39 @@ function currentSite() {
   return {tabId: tab.id, origin: new URL(url).origin};
 }
 
+async function resetMediaPermissions(owner, origin) {
+  try {
+    const result = await dialog.showMessageBox(window, {
+      type: 'question',
+      title: 'Reset site permissions',
+      message: 'Reset camera and microphone permissions?',
+      detail: origin + '\nOpen pages for this site will restart to stop active capture.',
+      buttons: ['Cancel', 'Reset permissions'], defaultId: 0, cancelId: 0, noLink: true
+    });
+    if (result.response !== 1 || owner !== workspace || resetting || window.isDestroyed()) return;
+    owner.mediaPermissions.delete(origin);
+    for (const tab of owner.tabs.values()) {
+      const contents = tab.view?.webContents;
+      if (!contents || mediaOrigin(contents.getURL()) !== origin) continue;
+      disposeView(tab);
+      if (isDisplayed(tab.id)) restorePage(tab);
+    }
+    window.webContents.send('browser:notice', 'Camera and microphone permissions reset.');
+  } catch {
+    if (!window.isDestroyed()) window.webContents.send('browser:notice', 'Could not reset site permissions.');
+  }
+}
+
+function openLinkInTab(url) {
+  if (!canNavigate(url)) return;
+  const id = addTab(false);
+  if (!id) {
+    window.webContents.send('browser:notice', 'Up to 12 tabs per workspace.');
+    return;
+  }
+  loadPage(workspace.tabs.get(id), url).catch(() => {});
+}
+
 function createView(tab) {
   const view = new WebContentsView({
     webPreferences: {
@@ -412,18 +575,40 @@ function createView(tab) {
   view.setVisible(false);
   window.contentView.addChildView(view);
   const contents = view.webContents;
-  contents.setWindowOpenHandler(() => ({action: 'deny'}));
-  contents.on('context-menu', (_event, {x, y}) => {
+  let linkClickAt = 0;
+  contents.setWindowOpenHandler(details => {
+    const recentClick = linkClickAt && performance.now() - linkClickAt < 750;
+    linkClickAt = 0;
+    if (recentClick && details.disposition === 'background-tab' &&
+        !details.postBody && !resetting && isDisplayed(tab.id) && tab.view === view) {
+      // Route the clicked link through an isolated browser tab, without a window.opener.
+      queueMicrotask(() => {
+        if (!resetting && isDisplayed(tab.id) && tab.view === view) openLinkInTab(details.url);
+      });
+    }
+    return {action: 'deny'};
+  });
+  contents.on('context-menu', (_event, {x, y, linkURL}) => {
     if (!isDisplayed(tab.id) || resetting) return;
     if (workspace.active !== tab.id) selectTab(tab.id);
-    Menu.buildFromTemplate([{
+    const entries = [];
+    if (canNavigate(linkURL)) {
+      entries.push({
+        label: 'Open Link in New Tab',
+        click: () => {
+          if (isDisplayed(tab.id) && tab.view === view && !resetting) openLinkInTab(linkURL);
+        }
+      }, {type: 'separator'});
+    }
+    entries.push({
       label: 'Inspect element',
       click: () => {
         if (workspace.active !== tab.id || tab.view !== view || resetting) return;
         openInspector(tab);
         contents.inspectElement(x, y);
       }
-    }]).popup({window});
+    });
+    Menu.buildFromTemplate(entries).popup({window});
   });
   const guard = (event, url) => {
     if (canNavigate(url)) return;
@@ -480,6 +665,9 @@ function createView(tab) {
   };
   contents.on('focus', activatePane);
   contents.on('before-mouse-event', (_event, input) => {
+    if (input.type === 'mouseDown' || input.type === 'mouseUp') {
+      linkClickAt = input.button === 'left' || input.button === 'middle' ? performance.now() : 0;
+    }
     if (input.type === 'mouseDown') activatePane();
   });
   contents.on('before-input-event', (event, input) => {
@@ -550,7 +738,7 @@ async function resetSession() {
   resetting = true;
   sendState();
   const previous = workspace;
-  for (const item of previous.downloads) item.cancel();
+  for (const record of previous.downloads.values()) record.item?.cancel();
   for (const tab of previous.tabs.values()) disposeView(tab);
   workspaces.delete(previous.id);
   try {
@@ -616,9 +804,10 @@ function toggleTools(section) {
     return;
   }
   closeInspector();
+  const owner = workspace;
   toolsPanel = createToolsView(view => {
     if (toolsPanel === view) closeTools();
-  });
+  }, (name, id) => downloadsAction(owner, name, id));
   window.contentView.addChildView(toolsPanel);
   if (section) selectTool(toolsPanel, section);
   toolsPanel.webContents.on('before-input-event', (event, input) => {
@@ -885,7 +1074,7 @@ const ready = app.whenReady().then(async () => {
   window.on('close', () => {
     closeTools();
     for (const item of workspaces.values()) {
-      for (const download of item.downloads) download.cancel();
+      for (const record of item.downloads.values()) record.item?.cancel();
       for (const tab of item.tabs.values()) disposeView(tab);
     }
   });

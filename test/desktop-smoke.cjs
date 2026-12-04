@@ -6,10 +6,11 @@ const {mkdtempSync, rmSync} = require('node:fs');
 const {tmpdir} = require('node:os');
 const path = require('node:path');
 const {setTimeout: delay} = require('node:timers/promises');
-const {app, BrowserWindow, clipboard, Menu, safeStorage} = require('electron');
+const {app, BrowserWindow, clipboard, Menu, safeStorage, dialog} = require('electron');
 const testProfile = mkdtempSync(path.join(tmpdir(), 'lilibrowser-smoke-'));
 app.setPath('userData', testProfile);
 process.on('exit', () => rmSync(testProfile, {recursive: true, force: true}));
+app.commandLine.appendSwitch('use-fake-device-for-media-stream');
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP lilibrowser-fixture.test 127.0.0.1');
 const {ready} = require('../src/main.cjs');
 
@@ -18,6 +19,12 @@ const nextRequests = [];
 let slowRequests = 0;
 let homeRequests = 0;
 const server = createServer((request, response) => {
+  if (request.url === '/slow-download') {
+    response.writeHead(200, {'Content-Type': 'application/octet-stream',
+      'Content-Disposition': 'attachment; filename="slow.bin"', 'Content-Length': '1048576'});
+    response.write(Buffer.alloc(4096));
+    return;
+  }
   if (request.url === '/download') {
     response.writeHead(200, {'Content-Type': 'text/plain', 'Content-Disposition': 'attachment; filename="fixture.txt"'});
     response.end('Lilibrowser download fixture\n');
@@ -58,13 +65,13 @@ async function smoke() {
   const command = (action, value) => ui('window.browser.action(' +
     JSON.stringify(action) + ', ' + (JSON.stringify(value) ?? 'undefined') + ')');
   const state = () => command('state');
-  async function chooseCommand(name) {
+  async function chooseCommand(name, value) {
     await ui('document.querySelector("#open-palette").click()');
     const getPalette = () => BrowserWindow.getAllWindows().find(item =>
       item !== window && item.webContents.getURL().endsWith('/palette.html'));
     await waitFor(() => getPalette(), 'command palette opened');
     const picker = getPalette();
-    const selector = '[data-action="' + name + '"]';
+    const selector = '[data-action="' + name + '"]' + (value ? '[data-value="' + value + '"]' : '');
     await waitFor(() => picker.webContents.executeJavaScript('Boolean(document.querySelector(' +
       JSON.stringify(selector) + '))'), 'command available: ' + name);
     await picker.webContents.executeJavaScript('setTimeout(() => document.querySelector(' + JSON.stringify(selector) + ').click(), 20)');
@@ -226,6 +233,37 @@ async function smoke() {
   assert.equal(await page.executeJavaScript('[typeof require, typeof window.browser, typeof window.authenticator, typeof window.toolsClipboard].join(" ")'),
     'undefined undefined undefined undefined');
   assert.equal(await page.executeJavaScript('Notification.permission'), 'denied');
+  if (process.platform === 'linux') {
+    const nativeDialog = dialog.showMessageBox;
+    const prompts = [];
+    let response = 1;
+    try {
+      dialog.showMessageBox = async (_window, options) => {
+        prompts.push(options);
+        return {response, checkboxChecked: false};
+      };
+      const requestMedia = constraints => page.executeJavaScript(`(async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia(${JSON.stringify(constraints)});
+          const kinds = stream.getTracks().map(track => track.kind);
+          stream.getTracks().forEach(track => track.stop());
+          return kinds;
+        } catch (error) { return error.name; }
+      })()`, true);
+      assert.deepEqual(await requestMedia({video: true}), ['video']);
+      assert.match(prompts[0].detail, /127\.0\.0\.1/);
+      assert.match(prompts[0].message, /camera/);
+      assert.deepEqual(await requestMedia({video: true}), ['video']);
+      assert.equal(prompts.length, 1, 'camera approval reused within workspace');
+      response = 0;
+      assert.equal(await requestMedia({audio: true}), 'NotAllowedError');
+      assert.match(prompts[1].message, /microphone/);
+      assert.equal(await requestMedia({audio: true}), 'NotAllowedError');
+      assert.equal(prompts.length, 2, 'microphone denial reused within workspace');
+    } finally {
+      dialog.showMessageBox = nativeDialog;
+    }
+  }
   function captureDownload(name) {
     return new Promise((resolve, reject) => {
       page.session.once('will-download', (event, item) => {
@@ -262,6 +300,69 @@ async function smoke() {
     'typed download restores the previous page');
   assert.equal(page.getURL(), origin + '/');
   assert.ok(window.contentView.children.find(view => view.webContents === page).getVisible());
+  await chooseCommand('tool', 'downloads');
+  const downloadsView = window.contentView.children.at(-1);
+  const downloadsUI = script => downloadsView.webContents.executeJavaScript(script);
+  await waitFor(async () => downloadsView.webContents.getURL().endsWith('/tools.html') &&
+    await downloadsUI('document.querySelectorAll("#download-list li").length === 2'), 'completed downloads listed');
+  assert.equal(await downloadsUI('document.querySelectorAll("#download-list button[data-action=reveal]:not([hidden])").length'), 2);
+  const slowDownload = new Promise(resolve => {
+    page.session.once('will-download', (_event, item) => {
+      item.setSavePath(path.join(testProfile, 'slow.bin'));
+      item.once('done', (_event, status) => resolve(status));
+    });
+  });
+  page.downloadURL(origin + '/slow-download');
+  await waitFor(() => downloadsUI('Boolean(document.querySelector("#download-list button[data-action=cancel]:not([hidden])"))'),
+    'in-progress download listed');
+  await downloadsUI('document.querySelector("#download-list button[data-action=cancel]:not([hidden])").click()');
+  assert.equal(await slowDownload, 'cancelled');
+  await waitFor(() => downloadsUI('document.querySelector("#download-list li").textContent.includes("Cancelled")'),
+    'cancel state visible');
+
+  await chooseCommand('tool', 'clock');
+  await waitFor(() => downloadsUI('!document.querySelector("#clock").hidden && !!document.querySelector("#clock-time").dateTime'),
+    'local clock opened from palette');
+  const firstTick = await downloadsUI('document.querySelector("#clock-time").textContent');
+  assert.match(firstTick, /^\d{2}:\d{2}:\d{2}$/);
+  await waitFor(async () => (await downloadsUI('document.querySelector("#clock-time").textContent')) !== firstTick,
+    'local clock seconds advance');
+  await ui('document.querySelector("#close-side-panel").click()');
+  await waitFor(async () => !(await state()).toolsOpen, 'clock panel closed');
+
+  const sourceTab = (await state()).active;
+  const checkBackgroundTab = async label => {
+    await waitFor(async () => (await state()).tabs.some(tab => tab.id !== sourceTab && tab.url === origin + '/next' && !tab.pending), label);
+    assert.equal((await state()).active, sourceTab);
+    const linked = (await state()).tabs.find(tab => tab.id !== sourceTab);
+    assert.equal(await window.contentView.children.find(view => view.webContents.getURL() === origin + '/next')
+      .webContents.executeJavaScript('window.opener === null'), true);
+    await command('close', linked.id);
+  };
+  const linkPopup = Menu.prototype.popup;
+  try {
+    Menu.prototype.popup = function () {
+      this.items.find(item => item.label === 'Open Link in New Tab').click();
+    };
+    page.emit('context-menu', {}, {x: 10, y: 10, linkURL: origin + '/next'});
+  } finally {
+    Menu.prototype.popup = linkPopup;
+  }
+  await checkBackgroundTab('context menu opens a new tab');
+  const [linkX, linkY] = await page.executeJavaScript(`(() => {
+    const rect = document.querySelector('a').getBoundingClientRect();
+    return [Math.floor(rect.x + rect.width / 2), Math.floor(rect.y + rect.height / 2)];
+  })()`);
+  function clickLink(button, modifiers = []) {
+    page.focus();
+    const input = {button, modifiers, x: linkX, y: linkY, clickCount: 1};
+    page.sendInputEvent({type: 'mouseDown', ...input});
+    page.sendInputEvent({type: 'mouseUp', ...input});
+  }
+  clickLink('middle');
+  await checkBackgroundTab('middle click opens a new tab');
+  clickLink('left', [process.platform === 'darwin' ? 'meta' : 'control']);
+  await checkBackgroundTab('modified click opens a new tab');
   await chooseCommand('find');
   await waitFor(() => ui('document.activeElement.id === "find-input"'), 'find field focused');
   const typeFind = query => ui('document.querySelector("#find-input").value = ' +
@@ -416,6 +517,31 @@ async function smoke() {
   await waitFor(async () => await pageTitle() === 'Fixture', 'page in new session');
   assert.notEqual(currentPage().session, oldSession);
   assert.deepEqual(await currentPage().session.cookies.get({url: origin}), []);
+  if (process.platform === 'linux') {
+    const nativeDialog = dialog.showMessageBox;
+    let promptCount = 0;
+    try {
+      dialog.showMessageBox = async (_window, options) => {
+        if (options.title === 'Site permissions') promptCount++;
+        return {response: 1, checkboxChecked: false};
+      };
+      const capture = `(async () => {
+        window.fixtureStream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
+        return window.fixtureStream.getTracks().map(track => track.kind).sort();
+      })()`;
+      const freshPage = currentPage();
+      assert.deepEqual(await freshPage.executeJavaScript(capture, true), ['audio', 'video']);
+      assert.equal(promptCount, 1, 'the new workspace requests its own permission');
+      await chooseCommand('reset-media');
+      await waitFor(() => freshPage.isDestroyed(), 'reset stops capture by closing the old renderer');
+      await waitFor(async () => (await state()).site?.origin === origin, 'site reloaded after media reset');
+      assert.deepEqual(await currentPage().executeJavaScript(capture, true), ['audio', 'video']);
+      assert.equal(promptCount, 2, 'capture after reset requires a new permission');
+      await currentPage().executeJavaScript('window.fixtureStream.getTracks().forEach(track => track.stop())');
+    } finally {
+      dialog.showMessageBox = nativeDialog;
+    }
+  }
   const adminPage = currentPage();
   const adminState = await state();
   const adminWorkspace = adminState.workspaceId;
@@ -627,7 +753,7 @@ async function smoke() {
   await waitFor(async () => timestampView.webContents.getURL().endsWith('/tools.html') &&
     await timestampView.webContents.executeJavaScript('!document.querySelector("#timestamp").hidden'), 'timestamp tool selected');
   await command('open-tools');
-  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, developer tools, project presets, command palette, find in page, history, refresh, downloads, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
+  console.log('Desktop smoke passed: local page, bridge isolation, camera and microphone permissions, DevTools, responsive viewport, authenticator, developer tools, project presets, command palette, find in page, history, refresh, downloads, live local clock, link tabs, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
 }
 
 smoke().then(

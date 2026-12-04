@@ -62,3 +62,11 @@ input[type="datetime-local"] { border: 1px solid var(--line); border-radius: 5px
 .timestamp-now dt { flex: 0 0 140px; color: var(--muted); }
 .timestamp-now dd { margin: 0; font: 13px ui-monospace, monospace; display: flex; align-items: center; gap: 8px; }
 .timestamp-now button { font: 12px system-ui, sans-serif; padding: 3px 6px; }
+
+#clock-time { display: block; font: 400 clamp(36px, 11vw, 80px) ui-monospace, monospace; letter-spacing: -.05em; color: var(--green); }
+#clock-date, #download-empty { color: var(--muted); }
+#download-list { list-style: none; padding: 0; }
+#download-list li { border-bottom: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
+.download-meta { color: var(--muted); margin: 5px 0; font-size: 12px; }
+.download-progress { width: min(100%, 340px); display: block; accent-color: var(--green); margin: 5px 0 8px; }
+.download-action { font-size: 12px; }

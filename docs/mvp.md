@@ -38,7 +38,7 @@ Latar gading dan aksen hijau tua membedakan tab aktif serta fokus keyboard. Judu
 
 - Renderer halaman web berjalan dalam WebContentsView terpisah. Node integration mati, context isolation dan sandbox diminta, dan halaman tidak mendapat preload milik UI.
 - IPC menerima perintah hanya dari frame utama halaman UI lokal. Antarmuka memuat aset lokal dengan Content Security Policy. Judul halaman dirender sebagai teks.
-- Izin situs dan perangkat serta popup ditolak. Unduhan dari halaman yang sedang ditampilkan memakai dialog simpan. Browsing memakai partisi nonpersisten tanpa disk cache. Tidak ada telemetri yang ditambahkan oleh aplikasi.
+- Kamera dan mikrofon dapat disetujui atas permintaan halaman utama per origin dan workspace. Izin lain dan popup ditolak. Unduhan dari halaman yang sedang ditampilkan memakai dialog simpan. Browsing memakai partisi nonpersisten tanpa disk cache. Tidak ada telemetri yang ditambahkan oleh aplikasi.
 - Situs tujuan dan penyedia pencarian masih menerima lalu lintas pengguna dan bisa menggunakan pelacakan. MVP belum menyediakan filter tracker, anti-fingerprinting, audit komunikasi Chromium, atau perlindungan terhadap situs yang sudah dikompromikan.
 
 ## Pengujian dan kriteria rilis

@@ -20,6 +20,8 @@
       <button type="button" data-tool="diff" aria-pressed="false">Diff</button>
       <button type="button" data-tool="jwt" aria-pressed="false">JWT</button>
       <button type="button" data-tool="base64" aria-pressed="false">Base64</button>
+      <button type="button" data-tool="clock" aria-pressed="false">Clock</button>
+      <button type="button" data-tool="downloads" aria-pressed="false">Downloads</button>
     </nav>
   </header>
   <main>
@@ -129,6 +131,16 @@
         <button id="decode-base64">Decode</button>
         <button data-copy="base64-output" disabled>Copy</button>
       </div>
+    </section>
+    <section id="clock" aria-labelledby="clock-title" hidden>
+      <h1 id="clock-title">Local Clock</h1>
+      <time id="clock-time" aria-live="off"></time>
+      <p id="clock-date"></p>
+    </section>
+    <section id="downloads" aria-labelledby="downloads-title" hidden>
+      <h1 id="downloads-title">Downloads</h1>
+      <p id="download-empty">No downloads in this workspace.</p>
+      <ul id="download-list"></ul>
     </section>
     <p id="status" role="status"></p>
   </main>

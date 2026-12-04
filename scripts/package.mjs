@@ -10,6 +10,10 @@ await packager({
   dir: project,
   name: 'Lilibrowser',
   appBundleId: 'com.scatechind.lilibrowser',
+  extendInfo: {
+    NSCameraUsageDescription: 'A site can use your camera after you approve it in Lilibrowser.',
+    NSMicrophoneUsageDescription: 'A site can use your microphone after you approve it in Lilibrowser.'
+  },
   icon: iconExtension && path.join(project, 'src', 'assets', 'lilibrowser.' + iconExtension),
   out: path.join(project, 'dist'),
   asar: true,

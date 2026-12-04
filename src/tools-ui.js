@@ -33,6 +33,8 @@ for (const button of toolButtons) {
     }
     report('');
     if (button.dataset.tool === 'timestamp') updateClock();
+    if (button.dataset.tool === 'clock') updateLocalClock();
+    if (button.dataset.tool === 'downloads') refreshDownloads();
   });
 }
 
@@ -142,3 +144,97 @@ for (const [id, transform] of [['encode-base64', encodeBase64], ['decode-base64'
 }
 
 window.toolsClipboard.onSelect(name => toolButtons.find(button => button.dataset.tool === name)?.click());
+
+const localTime = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+});
+const localDate = new Intl.DateTimeFormat(undefined, {dateStyle: 'full'});
+const timezone = localTime.resolvedOptions().timeZone;
+function updateLocalClock() {
+  if (get('clock').hidden) return;
+  const now = new Date();
+  get('clock-time').dateTime = now.toISOString();
+  get('clock-time').textContent = localTime.format(now);
+  get('clock-date').textContent = localDate.format(now) + ' · ' + timezone;
+}
+setInterval(updateLocalClock, 1000);
+
+const downloadRows = new Map();
+let refreshingDownloads = false;
+const bytesFormatter = new Intl.NumberFormat(undefined, {maximumFractionDigits: 1});
+function formatBytes(value) {
+  if (value < 1024) return value + ' B';
+  if (value < 1024 * 1024) return bytesFormatter.format(value / 1024) + ' KiB';
+  return bytesFormatter.format(value / (1024 * 1024)) + ' MiB';
+}
+
+function createDownloadRow(record) {
+  const row = document.createElement('li');
+  const name = document.createElement('strong');
+  const meta = document.createElement('p');
+  const progress = document.createElement('progress');
+  const button = document.createElement('button');
+  name.textContent = record.name;
+  meta.className = 'download-meta';
+  progress.className = 'download-progress';
+  progress.setAttribute('aria-label', 'Download progress');
+  button.type = 'button';
+  button.className = 'download-action';
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      const result = await window.toolsClipboard.downloads(button.dataset.action, record.id);
+      if (!result.ok) report(result.message, true);
+      await refreshDownloads();
+    } catch {
+      report('The download action could not be completed.', true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  row.append(name, meta, progress, button);
+  get('download-list').prepend(row);
+  const entry = {row, meta, progress, button};
+  downloadRows.set(record.id, entry);
+  return entry;
+}
+
+async function refreshDownloads() {
+  if (get('downloads').hidden || refreshingDownloads) return;
+  refreshingDownloads = true;
+  try {
+    const result = await window.toolsClipboard.downloads('list');
+    if (!result.ok || get('downloads').hidden) return;
+    const entries = result.items;
+    const ids = new Set(entries.map(entry => entry.id));
+    for (const [id, item] of downloadRows) {
+      if (ids.has(id)) continue;
+      item.row.remove();
+      downloadRows.delete(id);
+    }
+    get('download-empty').hidden = entries.length > 0;
+    for (const record of entries.slice().reverse()) {
+      const row = downloadRows.get(record.id) ?? createDownloadRow(record);
+      const state = {progressing: 'In progress', completed: 'Completed', interrupted: 'Interrupted', cancelled: 'Cancelled'};
+      const statusText = state[record.status] ?? record.status;
+      const size = record.received === null ? '' : ' · ' + formatBytes(record.received) +
+        (record.total > 0 ? ' / ' + formatBytes(record.total) : '');
+      row.meta.textContent = [record.origin, statusText + size].filter(Boolean).join(' · ');
+      row.progress.hidden = !record.canCancel;
+      if (record.total > 0) {
+        row.progress.max = record.total;
+        row.progress.value = record.received;
+      } else {
+        row.progress.removeAttribute('value');
+      }
+      row.button.hidden = !record.canCancel && !record.canReveal;
+      row.button.dataset.action = record.canCancel ? 'cancel' : 'reveal';
+      row.button.textContent = record.canCancel ? 'Cancel' : 'Show in folder';
+    }
+  } catch {
+    if (!get('downloads').hidden) report('Could not load downloads.', true);
+  } finally {
+    refreshingDownloads = false;
+  }
+}
+setInterval(refreshDownloads, 500);

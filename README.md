@@ -40,8 +40,15 @@ Electron mengunduh runtime resmi saat pertama kali dipanggil. Pada Linux, gunaka
 - **Ctrl/⌘+L** memilih alamat, **Ctrl/⌘+T** membuat tab, dan **Ctrl/⌘+W** menutup tab.
 - Buka **Commands → Private Workspace → New workspace** untuk memulai sesi yang terisolasi. Pilih workspace dari daftar di menu yang sama, atau pilih **Rename workspace** untuk mengubah nama workspace aktif. Nama berlaku selama workspace masih terbuka. Maksimal enam workspace sementara dengan 12 tab per workspace.
 - **Commands → Private Workspace → Clear site data** menampilkan origin untuk dikonfirmasi, lalu membersihkan penyimpanan situs dan memuat ulang tab aktif. Cookie mengikuti cakupan domain Chromium, termasuk cookie yang dipakai bersama oleh beberapa port atau subdomain. Tab yang pernah memuat origin tersebut, termasuk di iframe, dibuat ulang saat dipilih kembali. Riwayat navigasi dan penyimpanan sementara per tab dimulai ulang untuk tab yang dibuat ulang.
-- Unduhan dari halaman aktif membuka dialog simpan. Pilih lokasi file atau batalkan. Mengakhiri workspace membatalkan unduhan yang belum selesai. File yang sudah disimpan tetap ada di lokasi pilihanmu.
+- Klik kanan link lalu pilih **Open Link in New Tab**, klik tengah, atau gunakan **Ctrl+klik** (⌘+klik di macOS) untuk membuka tab latar belakang.
+- Unduhan dari halaman aktif membuka dialog simpan. Pilih lokasi file atau batalkan. Mengakhiri workspace membatalkan unduhan yang belum selesai. File yang sudah disimpan tetap ada di lokasi pilihanmu. Buka **Commands → Downloads** untuk memantau progres, membatalkan unduhan, atau memperlihatkan file yang selesai di folder. Daftarnya hanya berlaku selama workspace dibuka.
 - **Commands → Private Workspace → End workspace** menutup tab dan menghapus data workspace aktif. Workspace lain tetap tersedia.
+
+## Izin kamera dan mikrofon
+
+Situs HTTPS dan localhost bisa meminta kamera atau mikrofon dari halaman utama. Dialog menampilkan alamat situs dan perangkat yang diminta. Pilihan berlaku untuk origin tersebut di workspace privat yang aktif. Izin sistem operasi tetap berlaku.
+
+Pilih **Commands → Reset Camera & Microphone Permissions** untuk mencabut pilihan situs aktif dan menghentikan capture. Halaman situs yang sedang dibuka dimuat ulang.
 
 ## Project Presets dan Command Palette
 
@@ -51,7 +58,7 @@ Memilih preset membuka workspace privat baru. Preset hanya menyimpan nama, URL y
 
 ## Tools lokal
 
-Pilih **Commands → Open Tools** untuk membuka panel kanan di samping halaman aktif. Geser pembatas untuk menyesuaikan lebarnya. Klik **×** pada judul panel untuk menutup. DevTools dan Tools bergantian memakai panel kanan. Panel Tools tetap terbuka saat pindah tab dan ditutup saat pindah workspace. Panel berisi **JSON Formatter** (format atau minify), **Password Generator** (pilih panjang dan jenis karakter), dan **URL Encoder / Decoder** (untuk komponen seperti nilai query), **Timestamp Converter** (jam live, Unix, UTC, waktu lokal, dan ISO 8601 dua arah), **Text & JSON Diff**, **JWT Inspector**, dan **Base64 / Base64URL**. JSON Diff mengabaikan spasi serta urutan key objek. JWT Inspector menampilkan header, payload, dan waktu klaim. Signature JWT tidak diverifikasi. Input dan hasil diproses di jendela aplikasi, tanpa dikirim ke server atau disimpan ke disk. Tombol **Copy** menyalin hasil ke clipboard saat kamu memintanya.
+Pilih **Commands → Open Tools** untuk membuka panel kanan di samping halaman aktif. Geser pembatas untuk menyesuaikan lebarnya. Klik **×** pada judul panel untuk menutup. DevTools dan Tools bergantian memakai panel kanan. Panel Tools tetap terbuka saat pindah tab dan ditutup saat pindah workspace. Panel berisi **JSON Formatter** (format atau minify), **Password Generator** (pilih panjang dan jenis karakter), dan **URL Encoder / Decoder** (untuk komponen seperti nilai query), **Timestamp Converter** (jam live, Unix, UTC, waktu lokal, dan ISO 8601 dua arah), **Text & JSON Diff**, **JWT Inspector**, dan **Base64 / Base64URL**, dan **Local Clock** yang menampilkan jam sistem sampai detik. JSON Diff mengabaikan spasi serta urutan key objek. JWT Inspector menampilkan header, payload, dan waktu klaim. Signature JWT tidak diverifikasi. Input dan hasil diproses di jendela aplikasi, tanpa dikirim ke server atau disimpan ke disk. Tombol **Copy** menyalin hasil ke clipboard saat kamu memintanya.
 
 ## Authenticator 2FA
 
