@@ -12,7 +12,7 @@ const responsiveBar = find('responsive-bar');
 const viewportSize = find('viewport-size');
 const viewportWidth = find('viewport-width');
 const viewportHeight = find('viewport-height');
-const divider = find('inspector-divider');
+const divider = find('side-panel-divider');
 const splitView = find('split-view');
 const splitToggle = find('split-toggle');
 const paneNames = ['left', 'right'];
@@ -134,12 +134,21 @@ function render(state) {
   document.body.classList.toggle('responsive-mode', Boolean(viewport));
   find('responsive').setAttribute('aria-pressed', String(Boolean(viewport)));
   find('responsive').disabled = !active?.url || state.resetting;
+  const toolsButton = find('open-tools');
+  toolsButton.disabled = state.resetting;
+  toolsButton.setAttribute('aria-pressed', String(state.toolsOpen));
+  toolsButton.title = state.toolsOpen ? 'Close local developer tools' : 'Open local developer tools';
+  document.body.classList.toggle('tools-open', state.toolsOpen);
+  if (state.toolsOpen) {
+    document.body.style.setProperty('--tools-page-width', state.toolsPageWidth + 'px');
+  }
   dividerPosition = state.divider;
   divider.hidden = dividerPosition === null;
   if (!divider.hidden) {
     document.documentElement.style.setProperty('--divider-left', dividerPosition + 'px');
     divider.setAttribute('aria-valuemin', '300');
-    divider.setAttribute('aria-valuemax', String(window.innerWidth - 310));
+    divider.setAttribute('aria-valuemax', String(state.dividerMax));
+    divider.setAttribute('aria-label', state.toolsOpen ? 'Resize Tools' : 'Resize DevTools');
     divider.setAttribute('aria-valuenow', String(dividerPosition));
   }
 
@@ -269,7 +278,7 @@ divider.addEventListener('pointermove', event => {
   if (!dividerFrame) {
     dividerFrame = requestAnimationFrame(() => {
       dividerFrame = undefined;
-      action('resize-inspector', pendingDividerPosition);
+      action('resize-side-panel', pendingDividerPosition);
     });
   }
 });
@@ -277,7 +286,7 @@ divider.addEventListener('keydown', event => {
   if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
   event.preventDefault();
   const delta = event.key === 'ArrowLeft' ? -20 : 20;
-  action('resize-inspector', dividerPosition + delta);
+  action('resize-side-panel', dividerPosition + delta);
 });
 
 find('copy').addEventListener('click', async () => {
@@ -312,7 +321,7 @@ function showPrivacy(visible) {
   renameId = undefined;
   renameError.textContent = '';
   reset.setAttribute('aria-expanded', String(visible));
-  for (const selector of ['.navigation', '.tabs', '.address-slot', '#open-tools', '#authenticator', '#find-page', '#devtools', '#split-toggle', '#split-view', '#responsive', '#responsive-bar', '#inspector-divider', '#reset']) {
+  for (const selector of ['.navigation', '.tabs', '.address-slot', '#open-tools', '#authenticator', '#find-page', '#devtools', '#split-toggle', '#split-view', '#responsive', '#responsive-bar', '#side-panel-divider', '#reset']) {
     document.querySelector(selector).inert = visible;
   }
   (visible ? workspaceSelect : reset).focus();

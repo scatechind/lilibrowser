@@ -32,6 +32,7 @@ for (const button of toolButtons) {
       get(tool.dataset.tool).hidden = !selected;
     }
     report('');
+    if (button.dataset.tool === 'timestamp') updateClock();
   });
 }
 
@@ -76,9 +77,32 @@ function convertUrl(transform, failure) {
 get('encode-url').addEventListener('click', () => convertUrl(encodeURIComponent, 'The input contains invalid characters.'));
 get('decode-url').addEventListener('click', () => convertUrl(decodeURIComponent, 'The input contains an invalid percent escape.'));
 
+const clockFormatter = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric',
+  second: 'numeric', timeZoneName: 'short'
+});
+
+function updateClock() {
+  if (get('timestamp').hidden) return;
+  const now = new Date();
+  get('now-local').textContent = clockFormatter.format(now);
+  const utc = get('now-utc');
+  utc.dateTime = now.toISOString();
+  utc.textContent = utc.dateTime;
+  setOutput('now-seconds', String(Math.floor(now.getTime() / 1000)));
+  setOutput('now-milliseconds', String(now.getTime()));
+}
+
+setInterval(updateClock, 1000);
+
 get('timestamp-format').addEventListener('change', () => {
   const placeholders = {seconds: '1735689600', milliseconds: '1735689600000', iso: '2026-12-03T09:00:00+07:00'};
-  get('timestamp-input').placeholder = placeholders[get('timestamp-format').value];
+  const format = get('timestamp-format').value;
+  const input = get('timestamp-input');
+  input.type = format === 'local' ? 'datetime-local' : 'text';
+  input.step = format === 'local' ? '0.001' : 'any';
+  input.value = '';
+  input.placeholder = placeholders[format] ?? '';
   setOutput('timestamp-output', '');
   report('');
 });

@@ -19,7 +19,8 @@ test('explicit HTTP accepts public hosts, LAN addresses, and dev hostnames', () 
 
 test('search safely encodes query delimiters', () => {
   const result = new URL(resolveAddress('node streams & backpressure'));
-  assert.equal(result.origin, 'https://duckduckgo.com');
+  assert.equal(result.origin, 'https://www.google.com');
+  assert.equal(result.pathname, '/search');
   assert.equal(result.searchParams.get('q'), 'node streams & backpressure');
 });
 

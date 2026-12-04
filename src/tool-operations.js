@@ -69,7 +69,18 @@ function generatePassword(length, selected) {
 function convertTimestamp(input, format) {
   const text = input.trim();
   let date;
-  if (format === 'iso') {
+  if (format === 'local') {
+    const civil = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.(\d{1,3}))?)?$/.exec(text);
+    if (!civil) throw new Error('Enter a local date and time.');
+    const [, year, month, day, hour, minute, second = '0', fraction = '0'] = civil;
+    date = new Date(text);
+    const parsed = [date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours(),
+      date.getMinutes(), date.getSeconds(), date.getMilliseconds()];
+    const expected = [year, month, day, hour, minute, second, fraction.padEnd(3, '0')].map(Number);
+    if (parsed.some((value, index) => value !== expected[index])) {
+      throw new Error('This date and time does not exist in your local timezone.');
+    }
+  } else if (format === 'iso') {
     const iso = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/.exec(text);
     const calendar = iso && new Date(iso[1] + 'T00:00:00Z');
     if (!calendar || Number.isNaN(+calendar) || calendar.toISOString().slice(0, 10) !== iso[1]) {

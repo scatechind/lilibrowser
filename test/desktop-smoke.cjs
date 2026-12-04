@@ -15,7 +15,11 @@ const {ready} = require('../src/main.cjs');
 
 let blockLongPage = false;
 const nextRequests = [];
+let slowRequests = 0;
+let homeRequests = 0;
 const server = createServer((request, response) => {
+  if (request.url === '/slow' && ++slowRequests === 1) return;
+  if (request.url === '/') homeRequests++;
   if (request.url === '/next') nextRequests.push(request.headers);
   if (request.url === '/redirect' || (blockLongPage && request.url.startsWith('/next?q='))) {
     response.writeHead(302, {Location: 'http://user:password@lilibrowser-fixture.test/'});
@@ -116,10 +120,11 @@ async function smoke() {
   vaultWindow.close();
   await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'authenticator closed');
   await ui('document.querySelector("#open-tools").click()');
-  await waitFor(() => BrowserWindow.getAllWindows().length === 2, 'developer tools window opened');
-  const toolsWindow = BrowserWindow.getAllWindows().find(item => item !== window);
-  const toolsUI = script => toolsWindow.webContents.executeJavaScript(script);
-  await waitFor(() => toolsWindow.webContents.getURL().endsWith('/tools.html'), 'developer tools UI loaded');
+  await waitFor(async () => (await state()).toolsOpen, 'developer tools panel opened');
+  const toolsView = window.contentView.children.at(-1);
+  const toolsUI = script => toolsView.webContents.executeJavaScript(script);
+  assert.equal(BrowserWindow.getAllWindows().length, 1);
+  await waitFor(() => toolsView.webContents.getURL().endsWith('/tools.html'), 'developer tools UI loaded');
   await toolsUI('document.querySelector("#json-input").value = ' +
     JSON.stringify('{"big":9007199254740993123}') + '; document.querySelector("#format-json").click()');
   assert.equal(await toolsUI('document.querySelector("#json-output").value'), '{\n  "big": 9007199254740993123\n}');
@@ -137,6 +142,16 @@ async function smoke() {
     document.querySelector("#timestamp-input").value = "0";
     document.querySelector("#timestamp-form").requestSubmit()`);
   assert.match(await toolsUI('document.querySelector("#timestamp-output").value'), /1970-01-01T00:00:00.000Z/);
+  const liveMillis = () => toolsUI('Number(document.querySelector("#now-milliseconds").value)');
+  const sampledMillis = await liveMillis();
+  assert.ok(Math.abs(sampledMillis - Date.now()) < 3000);
+  await waitFor(async () => await liveMillis() > sampledMillis, 'live timestamp ticks');
+  await toolsUI(`const format = document.querySelector('#timestamp-format');
+    format.value = 'local'; format.dispatchEvent(new Event('change'));
+    document.querySelector('#timestamp-input').value = '2026-12-03T09:15';
+    document.querySelector('#timestamp-form').requestSubmit()`);
+  assert.ok((await toolsUI('document.querySelector("#timestamp-output").value'))
+    .includes('Unix milliseconds: ' + +new Date(2026, 11, 3, 9, 15)));
   await toolsUI(`document.querySelector('[data-tool="diff"]').click();
     document.querySelector("#diff-before").value = '{"a":1,"b":2}';
     document.querySelector("#diff-after").value = '{"b":2,"a":1.0}';
@@ -156,11 +171,29 @@ async function smoke() {
     document.querySelector("#base64-alphabet").value = "url";
     document.querySelector("#encode-base64").click()`);
   assert.equal(await toolsUI('document.querySelector("#base64-output").value'), 'aGVsbG8');
-  toolsWindow.close();
-  await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'developer tools window closed');
   await visit(origin);
   await waitFor(async () => await pageTitle() === 'Fixture', 'page title from local server');
-  const page = currentPage();
+  const pageView = window.contentView.children.find(view => view !== toolsView);
+  const page = pageView.webContents;
+  assert.ok(pageView.getVisible() && toolsView.getVisible());
+  assert.equal(toolsView.getBounds().x, pageView.getBounds().width + 10);
+  assert.equal(toolsView.getBounds().height, pageView.getBounds().height);
+  const toolsDivider = (await state()).divider;
+  await ui('document.querySelector("#side-panel-divider").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft"}))');
+  await waitFor(async () => (await state()).divider === toolsDivider - 20, 'Tools panel resized');
+  const beforeRefresh = homeRequests;
+  await ui('document.querySelector("#reload").click()');
+  await waitFor(() => homeRequests > beforeRefresh && !page.isLoading(), 'Refresh reloads the active page with Tools open');
+  await visit(origin + '/slow');
+  await waitFor(() => slowRequests === 1, 'first slow navigation started');
+  assert.equal(page.getURL(), origin + '/');
+  await ui('document.querySelector("#reload").click()');
+  await waitFor(() => slowRequests === 2 && page.getURL() === origin + '/slow', 'Refresh retries the pending address');
+  await visit(origin);
+  await waitFor(() => page.getURL() === origin + '/' && !page.isLoading(), 'fixture restored after refresh');
+  await ui('document.querySelector("#open-tools").click()');
+  await waitFor(async () => !(await state()).toolsOpen, 'developer tools panel closed');
+  assert.equal(pageView.getBounds().width, window.getContentSize()[0]);
   assert.equal(page.getURL(), origin + '/');
   assert.equal(await ui('getComputedStyle(document.querySelector("#address-form")).position'), 'static');
   assert.equal(await ui('document.querySelector("#address").value'), origin + '/');
@@ -208,7 +241,7 @@ async function smoke() {
   await waitFor(() => matches(360, 800), 'mobile CSS viewport');
   assert.equal(await page.executeJavaScript('matchMedia("(max-width: 400px)").matches'), true);
   const dividerBefore = (await state()).divider;
-  await ui('document.querySelector("#inspector-divider").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft"}))');
+  await ui('document.querySelector("#side-panel-divider").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft"}))');
   await waitFor(async () => (await state()).divider === dividerBefore - 20, 'divider moved by keyboard');
   assert.deepEqual(await viewport(), [360, 800]);
   await ui('document.querySelector("#rotate-viewport").click()');
@@ -458,8 +491,12 @@ async function smoke() {
   await ui('document.querySelector("#devtools").click()');
   await waitFor(async () => (await state()).inspecting, 'DevTools opened for the active split pane');
   assert.ok(leftView.getVisible() && rightView.getVisible());
+  await ui('document.querySelector("#open-tools").click()');
+  await waitFor(async () => (await state()).toolsOpen && !(await state()).inspecting, 'Tools takes over right panel');
+  assert.ok(leftView.getVisible() && rightView.getVisible());
   await command('switch-workspace', userWorkspace);
   assert.ok(!leftView.getVisible() && !rightView.getVisible());
+  assert.equal((await state()).toolsOpen, false);
   assert.equal((await state()).split, null);
   await command('switch-workspace', adminWorkspace);
   assert.deepEqual((await state()).split, [leftId, rightId]);
@@ -474,7 +511,7 @@ async function smoke() {
   assert.equal((await state()).split, null);
   assert.equal((await state()).active, rightId);
   assert.equal(rightView.getBounds().width, window.getContentSize()[0]);
-  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, developer tools, find in page, history, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
+  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, developer tools, find in page, history, refresh, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
 }
 
 smoke().then(

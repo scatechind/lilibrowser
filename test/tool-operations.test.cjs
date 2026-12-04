@@ -32,6 +32,14 @@ test('timestamp conversion handles units, timezone offsets, and invalid dates', 
   assert.throws(() => convertTimestamp('2026-12-03T09:00:00', 'iso'), /timezone/);
 });
 
+test('local date and time convert back to Unix using the system timezone', () => {
+  const expected = new Date(2026, 11, 3, 9, 15, 20, 125);
+  const fromLocal = convertTimestamp('2026-12-03T09:15:20.125', 'local');
+  assert.equal(fromLocal.milliseconds, String(+expected));
+  assert.equal(fromLocal.iso, expected.toISOString());
+  assert.throws(() => convertTimestamp('2026-02-30T09:00', 'local'), /does not exist/);
+});
+
 test('diff compares text and JSON values without losing integer precision', () => {
   assert.equal(diffLines('same\r\nold', 'same\nnew'), '  same\n- old\n+ new');
   assert.equal(diffLines('{"b":[1,2],"a":{"v":1.00}}', '{ "a":{"v":1e0},"b":[1,2] }', 'json'), '');

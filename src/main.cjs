@@ -4,7 +4,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {canNavigate, resolveAddress} = require('./navigation.cjs');
 const {openAuthenticator} = require('./authenticator.cjs');
-const {openTools} = require('./tools-window.cjs');
+const {createToolsView} = require('./tools-window.cjs');
 
 const shellPath = path.join(__dirname, 'index.html');
 const shellURL = pathToFileURL(shellPath).href;
@@ -20,6 +20,8 @@ const splitGap = 4;
 const dividerWidth = 10;
 const minPaneWidth = 300;
 let inspectorWidth;
+let toolsWidth;
+let toolsPanel;
 let window;
 let inspector;
 let pageFind;
@@ -41,7 +43,10 @@ function snapshot() {
     resetting,
     find: pageFind ? {count: pageFind.count, current: pageFind.current} : null,
     inspecting: Boolean(inspector && inspector.tabId === workspace.active),
-    divider: inspector ? inspector.view.getBounds().x - dividerWidth : null,
+    toolsOpen: Boolean(toolsPanel),
+    toolsPageWidth: toolsPanel ? pageAreaWidth() : null,
+    divider: sidePanel() ? pageAreaWidth() : null,
+    dividerMax: sidePanel() ? window.getContentSize()[0] - minimumPanelWidth() - dividerWidth : null,
     viewport: workspace.tabs.get(workspace.active)?.viewport ?? null,
     tabs: [...workspace.tabs.values()].map(({id, title, url, loading, pending, error, view}) => ({
       id, title, url, loading, pending, error, hasPage: Boolean(view),
@@ -51,11 +56,21 @@ function snapshot() {
   };
 }
 
+function sidePanel() {
+  return inspector?.view ?? toolsPanel;
+}
+
+function minimumPanelWidth() {
+  return toolsPanel ? 360 : minPaneWidth;
+}
+
 function pageAreaWidth() {
   const [width] = window.getContentSize();
-  if (!inspector) return width;
-  const panelWidth = Math.max(minPaneWidth, Math.min(width - minPaneWidth - dividerWidth,
-    inspectorWidth ?? Math.min(600, Math.round(width * 0.45))));
+  if (!sidePanel()) return width;
+  const preferredWidth = toolsPanel
+    ? (toolsWidth ?? Math.min(640, Math.round(width * 0.48)))
+    : (inspectorWidth ?? Math.min(600, Math.round(width * 0.45)));
+  const panelWidth = Math.max(minimumPanelWidth(), Math.min(width - minPaneWidth - dividerWidth, preferredWidth));
   return width - panelWidth - dividerWidth;
 }
 
@@ -66,7 +81,7 @@ function layout() {
   const top = (activeTab?.viewport ? responsiveBarHeight : 0) + (workspace.split ? splitBarHeight : 0);
   const contentHeight = height - dockHeight - top;
   const pageWidth = pageAreaWidth();
-  inspector?.view.setBounds({
+  sidePanel()?.setBounds({
     x: pageWidth + dividerWidth, y: top, width: width - pageWidth - dividerWidth, height: contentHeight
   });
 
@@ -232,6 +247,7 @@ function switchWorkspace(id) {
   if (!next || next === workspace) return;
   closeFind();
   closeInspector();
+  closeTools();
   for (const tab of workspace.tabs.values()) tab.view?.setVisible(false);
   workspace = next;
   if (workspace.active) selectTab(workspace.active);
@@ -353,7 +369,7 @@ function navigate(tab, input) {
   return {ok: true};
 }
 
-function loadPage(tab, url) {
+function loadPage(tab, url, options) {
   const view = tab.view ?? createView(tab);
   if (pageFind?.target === view.webContents) closeFind();
   tab.url = url;
@@ -362,24 +378,28 @@ function loadPage(tab, url) {
   tab.error = '';
   view.setVisible(false);
   layout();
-  const loading = view.webContents.loadURL(url);
+  const loading = view.webContents.loadURL(url, options);
+  tab.loadRequest = loading;
   sendState();
   return loading;
 }
 
-async function restorePage(tab) {
+async function restorePage(tab, ignoreCache = false) {
   if (!canNavigate(tab.url)) {
     fail(tab, 'The saved page address is unavailable.');
     return false;
   }
 
-  const loading = loadPage(tab, tab.url);
+  const options = ignoreCache ? {extraHeaders: 'Cache-Control: no-cache\nPragma: no-cache'} : undefined;
+  const loading = loadPage(tab, tab.url, options);
   const view = tab.view;
+  const contents = view.webContents;
   try {
     await loading;
     return true;
   } catch {
-    if (tab.view === view && !tab.error && tab.pending && !view.webContents.isLoading()) {
+    if (tab.view === view && tab.loadRequest === loading && !tab.error && tab.pending &&
+        !contents.isDestroyed() && !contents.isLoading()) {
       fail(tab, 'The page could not be reloaded.');
     }
     return false;
@@ -387,6 +407,7 @@ async function restorePage(tab) {
 }
 
 async function resetSession() {
+  closeTools();
   resetting = true;
   sendState();
   const previous = workspace;
@@ -438,6 +459,33 @@ async function resetSite(expected) {
   return reloaded ? {ok: true} : {ok: false, message: 'Site data cleared, but the page could not be reloaded.'};
 }
 
+function closeTools() {
+  if (!toolsPanel) return;
+  const view = toolsPanel;
+  toolsPanel = null;
+  window.contentView.removeChildView(view);
+  if (!view.webContents.isDestroyed()) view.webContents.close({waitForBeforeUnload: false});
+  layout();
+  sendState();
+}
+
+function toggleTools() {
+  if (toolsPanel) {
+    closeTools();
+    return;
+  }
+  closeInspector();
+  toolsPanel = createToolsView(view => {
+    if (toolsPanel === view) closeTools();
+  });
+  window.contentView.addChildView(toolsPanel);
+  toolsPanel.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && handleShortcut(input)) event.preventDefault();
+  });
+  layout();
+  sendState();
+}
+
 function closeInspector(closeTarget = true) {
   if (!inspector) return;
   const {view, target, onClosed} = inspector;
@@ -461,6 +509,7 @@ function openInspector(tab) {
   if (inspector) return;
   const target = tab?.view?.webContents;
   if (!target) return;
+  closeTools();
   const view = new WebContentsView({
     webPreferences: {
       session: workspace.session, sandbox: true, contextIsolation: true,
@@ -490,11 +539,13 @@ function openInspector(tab) {
   sendState();
 }
 
-function resizeInspector(position) {
-  if (!inspector || !Number.isFinite(position)) return;
+function resizeSidePanel(position) {
+  if (!sidePanel() || !Number.isFinite(position)) return;
   const [width] = window.getContentSize();
-  inspectorWidth = Math.max(minPaneWidth, Math.min(width - minPaneWidth - dividerWidth,
+  const panelWidth = Math.max(minimumPanelWidth(), Math.min(width - minPaneWidth - dividerWidth,
     width - Math.round(position) - dividerWidth));
+  if (toolsPanel) toolsWidth = panelWidth;
+  else inspectorWidth = panelWidth;
   layout();
   sendState();
 }
@@ -549,8 +600,10 @@ function findText(query, forward = true) {
 }
 
 function reloadTab(tab, ignoreCache = false) {
-  if (tab?.error && tab.url) {
-    return restorePage(tab).then(ok => ({ok, message: 'The page could not be reloaded.'}));
+  if (tab?.url && (tab.pending || tab.error || !tab.view)) {
+    // Chromium's reload targets the current history entry until a new navigation commits.
+    if (tab.pending) tab.view?.webContents.stop();
+    return restorePage(tab, ignoreCache).then(ok => ({ok, message: 'The page could not be reloaded.'}));
   }
   const contents = tab?.view?.webContents;
   if (ignoreCache) contents?.reloadIgnoringCache();
@@ -627,11 +680,11 @@ ipcMain.handle('browser:action', (event, action, value) => {
     case 'devtools': toggleInspector(); break;
     case 'toggle-split': return toggleSplit();
     case 'authenticator': openAuthenticator(window); break;
-    case 'open-tools': openTools(window); break;
+    case 'open-tools': toggleTools(); break;
     case 'open-find': openFind(tab); break;
     case 'close-find': closeFind(); break;
     case 'find-text': findText(value?.query, value?.forward !== false); break;
-    case 'resize-inspector': resizeInspector(value); break;
+    case 'resize-side-panel': resizeSidePanel(value); break;
     case 'set-viewport': return setViewport(tab, value);
     case 'copy': if (tab?.url) return clipboard.writeText(tab.url).then(() => ({ok: true})); break;
     case 'new-workspace':
@@ -678,9 +731,10 @@ const ready = app.whenReady().then(async () => {
   });
   window.on('resize', () => {
     layout();
-    if (inspector || workspace.split) sendState();
+    if (sidePanel() || workspace.split) sendState();
   });
   window.on('close', () => {
+    closeTools();
     for (const item of workspaces.values()) {
       for (const tab of item.tabs.values()) disposeView(tab);
     }

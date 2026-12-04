@@ -1,4 +1,4 @@
-const SEARCH = 'https://duckduckgo.com/';
+const SEARCH = 'https://www.google.com/search';
 
 function canNavigate(value) {
   try {
