@@ -12,11 +12,6 @@
   <main id="content">
     <section id="start" aria-label="New tab">
       <span class="mark" aria-label="Lilibrowser">li.</span>
-      <nav class="shortcuts" aria-label="Local development shortcuts">
-        <button data-address="http://localhost:3000">localhost:3000</button>
-        <span aria-hidden="true">·</span>
-        <button data-address="http://localhost:5173">localhost:5173</button>
-      </nav>
     </section>
     <section id="error" class="error" hidden>
       <h1>Page unavailable</h1>
@@ -51,6 +46,10 @@
       </div>
     </div>
   </section>
+  <div id="side-panel-header" hidden>
+    <span id="side-panel-title"></span>
+    <button type="button" id="close-side-panel" title="Close panel" aria-label="Close panel">×</button>
+  </div>
   <div id="side-panel-divider" role="separator" aria-label="Resize DevTools" aria-orientation="vertical"
        tabindex="0" hidden></div>
   <footer class="dock" aria-label="Browser controls">
@@ -74,14 +73,7 @@
       <div id="feedback" role="status" aria-live="polite"></div>
     </div>
     <div class="tools">
-      <button id="open-palette" title="Commands (Ctrl / ⌘ + K)" aria-label="Open command palette">⌘K</button>
-      <button id="open-tools" title="Open local developer tools" aria-pressed="false">Tools</button>
-      <button id="authenticator" title="Open authenticator">2FA</button>
-      <button id="find-page" title="Find in page (Ctrl / ⌘ + F)" disabled>Find</button>
-      <button id="split-toggle" aria-pressed="false">Split View</button>
-      <button id="responsive" aria-pressed="false" disabled>Responsive</button>
-      <button id="devtools" title="Toggle DevTools (F12)" aria-pressed="false" disabled>DevTools</button>
-      <button id="reset" title="Private session options" aria-label="Private session options" aria-expanded="false" aria-controls="reset-view"><span class="lock" aria-hidden="true"></span>Private</button>
+      <button id="open-palette" type="button" title="Command Palette (Ctrl / ⌘ + K)">Commands <kbd id="command-key">Ctrl K</kbd></button>
       <div id="reset-view" role="group" aria-label="Private workspace controls" hidden>
         <label for="workspace-select">Private workspace</label>
         <select id="workspace-select"></select>

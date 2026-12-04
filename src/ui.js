@@ -2,7 +2,8 @@ const find = id => document.getElementById(id);
 const address = find('address');
 const tabList = find('tabs');
 const feedback = find('feedback');
-const reset = find('reset');
+const commands = find('open-palette');
+const sidePanelHeader = find('side-panel-header');
 const resetView = find('reset-view');
 const findBar = find('find-bar');
 const findInput = find('find-input');
@@ -14,7 +15,6 @@ const viewportWidth = find('viewport-width');
 const viewportHeight = find('viewport-height');
 const divider = find('side-panel-divider');
 const splitView = find('split-view');
-const splitToggle = find('split-toggle');
 const paneNames = ['left', 'right'];
 let splitTabs;
 let viewport;
@@ -78,9 +78,6 @@ function newTabItem(tab) {
 function renderSplit(state) {
   splitTabs = state.split;
   splitView.hidden = !splitTabs;
-  splitToggle.disabled = state.resetting;
-  splitToggle.setAttribute('aria-pressed', String(Boolean(splitTabs)));
-  splitToggle.title = splitTabs ? 'Exit Split View' : 'Show two tabs side by side';
   document.body.classList.toggle('split-mode', Boolean(splitTabs));
   if (!splitTabs) return;
 
@@ -132,19 +129,17 @@ function render(state) {
   viewport = state.viewport;
   responsiveBar.hidden = !viewport;
   document.body.classList.toggle('responsive-mode', Boolean(viewport));
-  find('responsive').setAttribute('aria-pressed', String(Boolean(viewport)));
-  find('responsive').disabled = !active?.url || state.resetting;
-  const toolsButton = find('open-tools');
-  toolsButton.disabled = state.resetting;
-  toolsButton.setAttribute('aria-pressed', String(state.toolsOpen));
-  toolsButton.title = state.toolsOpen ? 'Close local developer tools' : 'Open local developer tools';
   document.body.classList.toggle('tools-open', state.toolsOpen);
   if (state.toolsOpen) {
     document.body.style.setProperty('--tools-page-width', state.toolsPageWidth + 'px');
   }
   dividerPosition = state.divider;
   divider.hidden = dividerPosition === null;
+  sidePanelHeader.hidden = divider.hidden;
   if (!divider.hidden) {
+    const label = state.toolsOpen ? 'Tools' : 'DevTools';
+    find('side-panel-title').textContent = label;
+    find('close-side-panel').setAttribute('aria-label', 'Close ' + label);
     document.documentElement.style.setProperty('--divider-left', dividerPosition + 'px');
     divider.setAttribute('aria-valuemin', '300');
     divider.setAttribute('aria-valuemax', String(state.dividerMax));
@@ -161,12 +156,11 @@ function render(state) {
   find('new-tab').disabled = state.resetting || state.tabs.length >= 12;
   for (const [id, enabled] of Object.entries({
     back: active?.back, forward: active?.forward,
-    reload: active?.url, copy: active?.url, devtools: active?.url
+    reload: active?.url, copy: active?.url
   })) find(id).disabled = !enabled;
 
-  find('devtools').setAttribute('aria-pressed', String(state.inspecting));
   address.disabled = state.resetting;
-  reset.disabled = state.resetting;
+  commands.disabled = state.resetting;
   site = state.site;
   const finding = Boolean(state.find);
   if (finding && !resetView.hidden) showPrivacy(false);
@@ -177,7 +171,6 @@ function render(state) {
     }
     if (!finding) findInput.value = '';
   }
-  find('find-page').disabled = !site || state.resetting;
   findCount.textContent = findInput.value && state.find
     ? state.find.count ? state.find.current + ' / ' + state.find.count : 'No matches'
     : '';
@@ -190,7 +183,6 @@ function render(state) {
     if (!state.workspaces.some(item => item.id === option.value)) option.remove();
   }
   workspaceSelect.value = state.workspaceId;
-  reset.title = 'Private workspace · ' + workspaceSelect.selectedOptions[0]?.textContent;
   find('new-workspace').disabled = state.workspaces.length >= 6;
   find('reset-site').disabled = !site;
   renderSplit(state);
@@ -209,13 +201,13 @@ find('address-form').addEventListener('submit', async event => {
   if (result?.ok && document.activeElement === address) address.blur();
 });
 
-for (const id of ['back', 'forward', 'reload', 'devtools']) {
+for (const id of ['back', 'forward', 'reload']) {
   find(id).addEventListener('click', () => action(id));
 }
-find('open-palette').addEventListener('click', () => action('open-palette'));
-find('open-tools').addEventListener('click', () => action('open-tools'));
-find('authenticator').addEventListener('click', () => action('authenticator'));
-find('find-page').addEventListener('click', () => action('open-find'));
+commands.addEventListener('click', () => action('open-palette'));
+find('close-side-panel').addEventListener('click', async () => {
+  if ((await action('close-side-panel'))?.ok) commands.focus();
+});
 findInput.addEventListener('input', () => {
   findCount.textContent = '';
   action('find-text', {query: findInput.value});
@@ -227,7 +219,7 @@ findBar.addEventListener('submit', event => {
 find('find-previous').addEventListener('click', () => action('find-text', {query: findInput.value, forward: false}));
 async function dismissFind() {
   await action('close-find');
-  find('find-page').focus();
+  commands.focus();
 }
 find('find-close').addEventListener('click', dismissFind);
 findBar.addEventListener('keydown', event => {
@@ -240,7 +232,6 @@ findBar.addEventListener('keydown', event => {
   }
 });
 
-splitToggle.addEventListener('click', () => action('toggle-split'));
 for (const [index, side] of paneNames.entries()) {
   find('split-' + side).addEventListener('click', async () => {
     if (!splitTabs) return;
@@ -248,7 +239,6 @@ for (const [index, side] of paneNames.entries()) {
     if (result?.ok && !address.value) focusAddress();
   });
 }
-find('responsive').addEventListener('click', () => action('set-viewport', viewport ? null : {width: 360, height: 800}));
 viewportSize.addEventListener('change', () => {
   if (viewportSize.value === 'custom') {
     viewportWidth.focus();
@@ -297,9 +287,6 @@ find('retry').addEventListener('click', () => action('reload'));
 find('new-tab').addEventListener('click', async () => {
   if ((await action('add'))?.ok) focusAddress();
 });
-for (const button of document.querySelectorAll('[data-address]')) {
-  button.addEventListener('click', () => action('navigate', button.dataset.address));
-}
 
 function updateConfirmation(mode) {
   confirmation = mode === 'site' ? site : null;
@@ -321,14 +308,13 @@ function showPrivacy(visible) {
   resetView.hidden = !visible;
   renameId = undefined;
   renameError.textContent = '';
-  reset.setAttribute('aria-expanded', String(visible));
-  for (const selector of ['.navigation', '.tabs', '.address-slot', '#open-palette', '#open-tools', '#authenticator', '#find-page', '#devtools', '#split-toggle', '#split-view', '#responsive', '#responsive-bar', '#side-panel-divider', '#reset']) {
+  for (const selector of ['.navigation', '.tabs', '.address-slot', '#open-palette', '#side-panel-header', '#split-view', '#responsive-bar', '#side-panel-divider']) {
     document.querySelector(selector).inert = visible;
   }
-  (visible ? workspaceSelect : reset).focus();
+  (visible ? workspaceSelect : commands).focus();
 }
 
-reset.addEventListener('click', () => showPrivacy(true));
+window.browser.onOpenPrivacy(() => showPrivacy(true));
 find('cancel-reset').addEventListener('click', () => showPrivacy(false));
 resetView.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
@@ -384,15 +370,16 @@ find('confirm-reset').addEventListener('click', async () => {
   if ((await action('reset'))?.ok) notify('Workspace ended');
 });
 
-if (!navigator.platform.startsWith('Mac')) find('open-palette').textContent = 'Ctrl K';
 if (navigator.platform.startsWith('Mac')) {
   find('address-key').textContent = '⌘ L';
+  find('command-key').textContent = '⌘ K';
   find('back').title = 'Go back (⌘ + [)';
   find('forward').title = 'Go forward (⌘ + ])';
   find('reload').title = 'Reload (⌘ + R / F5). Hard reload (⌘ + Shift + R).';
 }
 
 window.browser.onState(render);
+window.browser.onDownloadStatus(notify);
 window.browser.onFocusAddress(focusAddress);
 window.browser.onFocusFind(() => {
   findInput.focus();

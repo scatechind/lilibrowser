@@ -8,7 +8,7 @@ const tools = [
   ['timestamp', 'Timestamp Converter'], ['diff', 'Text & JSON Diff'], ['jwt', 'JWT Inspector'],
   ['base64', 'Base64 / Base64URL']
 ];
-let data = {presets: [], workspaces: []};
+let data = {presets: [], workspaces: [], features: {}};
 let matches = [];
 let selected = 0;
 let editing;
@@ -29,7 +29,13 @@ function renderCommands() {
   const commands = [
     ...data.presets.map(item => ({title: item.name, kind: 'Open project', action: 'open-project', value: item.id})),
     ...tools.map(([value, title]) => ({title, kind: 'Tool', action: 'tool', value})),
-    {title: 'Toggle Split View', kind: 'Browser', action: 'split'},
+    {title: data.features.tools ? 'Close Tools' : 'Open Tools', kind: 'Browser', action: 'tools'},
+    {title: data.features.devtools ? 'Close DevTools' : 'Open DevTools', kind: 'Browser', action: 'devtools'},
+    {title: data.features.split ? 'Exit Split View' : 'Open Split View', kind: 'Browser', action: 'split'},
+    {title: data.features.responsive ? 'Exit Responsive Mode' : 'Responsive Mode', kind: 'Browser', action: 'responsive'},
+    {title: 'Find in Page', kind: 'Browser', action: 'find'},
+    {title: 'Private Workspace', kind: 'Browser', action: 'private'},
+    {title: 'Authenticator (2FA)', kind: 'Browser', action: 'authenticator'},
     ...data.workspaces.map(item => ({title: item.name, kind: 'Switch workspace', action: 'switch-workspace', value: item.id})),
     {title: 'New project preset', kind: 'Project', edit: true},
     ...data.presets.map(item => ({title: 'Edit ' + item.name, kind: 'Project', edit: true, value: item}))
@@ -48,6 +54,7 @@ function renderCommands() {
     button.type = 'button';
     row.setAttribute('role', 'presentation');
     button.id = 'command-' + index;
+    if (command.action) button.dataset.action = command.action;
     button.setAttribute('role', 'option');
     button.setAttribute('aria-selected', String(index === selected));
     if (index === selected) input.setAttribute('aria-activedescendant', button.id);

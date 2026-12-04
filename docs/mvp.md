@@ -26,11 +26,11 @@ Ini studi fitur berdasarkan dokumentasi dan proyek hulu. Tidak ada uji penggunaa
 | Quick launch serta salin alamat | Akses localhost:3000, localhost:5173, dan MDN mengurangi ketikan berulang. URL dapat disalin untuk dibagikan dengan tindakan eksplisit. |
 | Pencarian dari alamat | Teks pencarian yang dikirim pengguna diteruskan ke Google. Tidak ada request autocomplete saat mengetik. |
 
-Yang berada di luar iterasi ini mencakup allowlist izin, ekstensi, pemblokiran tracker, unduhan, popup login, ekspor HAR khusus, dan sync. Pemeriksaan sertifikat tetap mengikuti Chromium. Login yang membutuhkan popup dan perangkat yang membutuhkan izin bisa gagal dengan kebijakan MVP.
+Yang berada di luar iterasi ini mencakup allowlist izin, ekstensi, pemblokiran tracker, popup login, ekspor HAR khusus, dan sync. Pemeriksaan sertifikat tetap mengikuti Chromium. Login yang membutuhkan popup dan perangkat yang membutuhkan izin bisa gagal dengan kebijakan MVP.
 
 ## Desain UI/UX
 
-Bilah bawah setinggi 56 px memuat navigasi, tab, alamat, DevTools, dan kontrol sesi. Halaman web menggunakan seluruh ruang di atasnya. Saat tab kosong, kolom alamat berpindah ke tengah bersama dua pintasan localhost. Status pemuatan terlihat di tab dan alamat. Kegagalan navigasi tetap menyisakan kontrol browser serta tombol percobaan ulang.
+Bilah bawah setinggi 56 px memuat navigasi, tab, alamat, dan tombol Commands. Command Palette membuka Tools, DevTools, pengaturan tampilan, Find in Page, Authenticator, dan kontrol workspace. Halaman web menggunakan seluruh ruang di atasnya. Saat tab kosong, kolom alamat berpindah ke tengah. Status pemuatan terlihat di tab dan alamat. Kegagalan navigasi tetap menyisakan kontrol browser serta tombol percobaan ulang.
 
 Latar gading dan aksen hijau tua membedakan tab aktif serta fokus keyboard. Judul tab diringkas dengan ellipsis, kontrol ikon punya label aksesibel, fokus keyboard terlihat, dan status tindakan seperti salin alamat diumumkan lewat area status. Reset meminta konfirmasi di bilah bawah agar halaman yang sedang dikerjakan tetap terlihat selama pengguna memutuskan.
 
@@ -38,7 +38,7 @@ Latar gading dan aksen hijau tua membedakan tab aktif serta fokus keyboard. Judu
 
 - Renderer halaman web berjalan dalam WebContentsView terpisah. Node integration mati, context isolation dan sandbox diminta, dan halaman tidak mendapat preload milik UI.
 - IPC menerima perintah hanya dari frame utama halaman UI lokal. Antarmuka memuat aset lokal dengan Content Security Policy. Judul halaman dirender sebagai teks.
-- Izin situs dan perangkat, popup, dan unduhan ditolak. Browsing memakai partisi nonpersisten tanpa disk cache. Tidak ada telemetri yang ditambahkan oleh aplikasi.
+- Izin situs dan perangkat serta popup ditolak. Unduhan dari halaman yang sedang ditampilkan memakai dialog simpan. Browsing memakai partisi nonpersisten tanpa disk cache. Tidak ada telemetri yang ditambahkan oleh aplikasi.
 - Situs tujuan dan penyedia pencarian masih menerima lalu lintas pengguna dan bisa menggunakan pelacakan. MVP belum menyediakan filter tracker, anti-fingerprinting, audit komunikasi Chromium, atau perlindungan terhadap situs yang sudah dikompromikan.
 
 ## Pengujian dan kriteria rilis

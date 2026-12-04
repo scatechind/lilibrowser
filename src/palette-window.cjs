@@ -14,8 +14,11 @@ ipcMain.handle('palette:action', (event, name, value) => {
     palette.close();
     return {ok: true};
   }
-  const response = dispatch(name, value);
-  if (response?.close) palette.close();
+  const {afterClose, ...response} = dispatch(name, value);
+  if (response.close) {
+    if (afterClose) palette.once('closed', afterClose);
+    palette.close();
+  }
   return response;
 });
 

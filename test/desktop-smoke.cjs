@@ -18,6 +18,11 @@ const nextRequests = [];
 let slowRequests = 0;
 let homeRequests = 0;
 const server = createServer((request, response) => {
+  if (request.url === '/download') {
+    response.writeHead(200, {'Content-Type': 'text/plain', 'Content-Disposition': 'attachment; filename="fixture.txt"'});
+    response.end('Lilibrowser download fixture\n');
+    return;
+  }
   if (request.url === '/slow' && ++slowRequests === 1) return;
   if (request.url === '/') homeRequests++;
   if (request.url === '/next') nextRequests.push(request.headers);
@@ -33,7 +38,7 @@ const server = createServer((request, response) => {
   }
   if (request.url === '/') response.setHeader('Set-Cookie', 'sample=private; Path=/');
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
-  response.end('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fixture</title><a href="/next">Next</a><p>Amber</p><p>Amber</p>');
+  response.end('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fixture</title><a href="/next">Next</a> <a id="download-fixture" href="/download">Download</a><p>Amber</p><p>Amber</p>');
 });
 
 async function waitFor(check, label) {
@@ -53,6 +58,20 @@ async function smoke() {
   const command = (action, value) => ui('window.browser.action(' +
     JSON.stringify(action) + ', ' + (JSON.stringify(value) ?? 'undefined') + ')');
   const state = () => command('state');
+  async function chooseCommand(name) {
+    await ui('document.querySelector("#open-palette").click()');
+    const getPalette = () => BrowserWindow.getAllWindows().find(item =>
+      item !== window && item.webContents.getURL().endsWith('/palette.html'));
+    await waitFor(() => getPalette(), 'command palette opened');
+    const picker = getPalette();
+    const selector = '[data-action="' + name + '"]';
+    await waitFor(() => picker.webContents.executeJavaScript('Boolean(document.querySelector(' +
+      JSON.stringify(selector) + '))'), 'command available: ' + name);
+    await picker.webContents.executeJavaScript('setTimeout(() => document.querySelector(' + JSON.stringify(selector) + ').click(), 20)');
+    await waitFor(() => picker.isDestroyed(), 'command palette closed after ' + name);
+    if (name === 'private') await waitFor(() => ui('!document.querySelector("#reset-view").hidden'), 'private workspace controls opened');
+  }
+
   const currentPage = () => window.contentView.children.at(-1)?.webContents;
   const pageTitle = () => ui('document.querySelector(".selected .tab-select span:last-child")?.textContent');
   const visit = async url => {
@@ -65,12 +84,14 @@ async function smoke() {
   assert.equal((await state()).tabs.length, 1);
   await waitFor(async () => await pageTitle() === 'New tab', 'initial tab rendered');
   assert.equal(currentPage(), undefined, 'Blank tabs should not allocate a web page');
+  assert.deepEqual(await ui('[...document.querySelectorAll(".tools > button")].map(button => button.id)'),
+    ['open-palette']);
   if (process.env.LILI_SCREENSHOT) {
     const image = await window.webContents.capturePage();
     assert.ok(!image.isEmpty(), 'Expected a rendered start page');
     await writeFile(process.env.LILI_SCREENSHOT, image.toPNG());
   }
-  await ui('document.querySelector("#authenticator").click()');
+  await chooseCommand('authenticator');
   await waitFor(() => BrowserWindow.getAllWindows().length === 2, 'authenticator window opened');
   let vaultWindow = BrowserWindow.getAllWindows().find(item => item !== window);
   const vaultUI = script => vaultWindow.webContents.executeJavaScript(script);
@@ -99,7 +120,7 @@ async function smoke() {
     assert.equal(encrypted.includes(Buffer.from('Smoke fixture')), false);
     vaultWindow.close();
     await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'saved vault window closed');
-    await ui('document.querySelector("#authenticator").click()');
+    await chooseCommand('authenticator');
     await waitFor(() => BrowserWindow.getAllWindows().length === 2, 'saved vault window reopened');
     vaultWindow = BrowserWindow.getAllWindows().find(item => item !== window);
     await waitFor(() => vaultWindow.webContents.getURL().endsWith('/authenticator.html'), 'saved vault UI loaded');
@@ -119,7 +140,7 @@ async function smoke() {
   }
   vaultWindow.close();
   await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'authenticator closed');
-  await ui('document.querySelector("#open-tools").click()');
+  await chooseCommand('tools');
   await waitFor(async () => (await state()).toolsOpen, 'developer tools panel opened');
   const toolsView = window.contentView.children.at(-1);
   const toolsUI = script => toolsView.webContents.executeJavaScript(script);
@@ -177,7 +198,8 @@ async function smoke() {
   const page = pageView.webContents;
   assert.ok(pageView.getVisible() && toolsView.getVisible());
   assert.equal(toolsView.getBounds().x, pageView.getBounds().width + 10);
-  assert.equal(toolsView.getBounds().height, pageView.getBounds().height);
+  assert.equal(toolsView.getBounds().height + 32, pageView.getBounds().height);
+  assert.equal(await ui('document.querySelector("#side-panel-title").textContent'), 'Tools');
   const toolsDivider = (await state()).divider;
   await ui('document.querySelector("#side-panel-divider").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft"}))');
   await waitFor(async () => (await state()).divider === toolsDivider - 20, 'Tools panel resized');
@@ -191,8 +213,8 @@ async function smoke() {
   await waitFor(() => slowRequests === 2 && page.getURL() === origin + '/slow', 'Refresh retries the pending address');
   await visit(origin);
   await waitFor(() => page.getURL() === origin + '/' && !page.isLoading(), 'fixture restored after refresh');
-  await ui('document.querySelector("#open-tools").click()');
-  await waitFor(async () => !(await state()).toolsOpen, 'developer tools panel closed');
+  await ui('document.querySelector("#close-side-panel").click()');
+  await waitFor(async () => !(await state()).toolsOpen, 'developer tools panel closed by its close button');
   assert.equal(pageView.getBounds().width, window.getContentSize()[0]);
   assert.equal(page.getURL(), origin + '/');
   assert.equal(await ui('getComputedStyle(document.querySelector("#address-form")).position'), 'static');
@@ -204,7 +226,43 @@ async function smoke() {
   assert.equal(await page.executeJavaScript('[typeof require, typeof window.browser, typeof window.authenticator, typeof window.toolsClipboard].join(" ")'),
     'undefined undefined undefined undefined');
   assert.equal(await page.executeJavaScript('Notification.permission'), 'denied');
-  await ui('document.querySelector("#find-page").click()');
+  function captureDownload(name) {
+    return new Promise((resolve, reject) => {
+      page.session.once('will-download', (event, item) => {
+        try {
+          assert.equal(event.defaultPrevented, false);
+          const options = item.getSaveDialogOptions();
+          assert.match(options.title, /Save download from 127\.0\.0\.1/);
+          assert.equal(path.basename(options.defaultPath), 'fixture.txt');
+          const destination = path.join(testProfile, name);
+          // Supply the path the native save dialog would have returned.
+          item.setSavePath(destination);
+          item.once('done', async (_event, status) => {
+            try {
+              assert.equal(status, 'completed');
+              assert.equal(await readFile(destination, 'utf8'), 'Lilibrowser download fixture\n');
+              resolve();
+            } catch (error) {
+              reject(error);
+            }
+          });
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+  }
+  const linkedDownload = captureDownload('from-link.txt');
+  await page.executeJavaScript('document.querySelector("#download-fixture").click()', true);
+  await linkedDownload;
+  const typedDownload = captureDownload('from-address.txt');
+  await visit(origin + '/download');
+  await typedDownload;
+  await waitFor(async () => (await state()).tabs[0].url === origin + '/' && !((await state()).tabs[0].pending),
+    'typed download restores the previous page');
+  assert.equal(page.getURL(), origin + '/');
+  assert.ok(window.contentView.children.find(view => view.webContents === page).getVisible());
+  await chooseCommand('find');
   await waitFor(() => ui('document.activeElement.id === "find-input"'), 'find field focused');
   const typeFind = query => ui('document.querySelector("#find-input").value = ' +
     JSON.stringify(query) + '; document.querySelector("#find-input").dispatchEvent(new Event("input"))');
@@ -219,11 +277,11 @@ async function smoke() {
   await waitFor(async () => await count() === 'No matches', 'no matching results');
   await ui('document.querySelector("#find-input").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))');
   await waitFor(() => ui('document.querySelector("#find-bar").hidden'), 'find bar closed');
-  await ui('document.querySelector("#devtools").click()');
+  await chooseCommand('devtools');
   await waitFor(() => window.contentView.children.length === 2, 'Chromium DevTools panel');
   const inspector = window.contentView.children.at(-1);
   assert.equal(BrowserWindow.getAllWindows().length, 1);
-  assert.equal(inspector.getBounds().height, dockTop);
+  assert.equal(inspector.getBounds().height + 32, dockTop);
   assert.equal(inspector.getBounds().x, window.contentView.children[0].getBounds().width + 10);
   await waitFor(() => inspector.webContents.getURL().startsWith('devtools://'), 'DevTools frontend loaded');
   const inspectorTarget = `(async () => {
@@ -237,7 +295,7 @@ async function smoke() {
     'docked DevTools attached to active local page');
   const viewport = () => page.executeJavaScript('[innerWidth, innerHeight]');
   const matches = async (width, height) => (await viewport()).join('x') === width + 'x' + height;
-  await ui('document.querySelector("#responsive").click()');
+  await chooseCommand('responsive');
   await waitFor(() => matches(360, 800), 'mobile CSS viewport');
   assert.equal(await page.executeJavaScript('matchMedia("(max-width: 400px)").matches'), true);
   const dividerBefore = (await state()).divider;
@@ -250,9 +308,9 @@ async function smoke() {
     'document.querySelector("#viewport-height").value = 720;' +
     'document.querySelector("#responsive-bar").requestSubmit()');
   await waitFor(() => matches(420, 720), 'custom CSS viewport');
-  await ui('document.querySelector("#responsive").click()');
+  await chooseCommand('responsive');
   await waitFor(async () => !(await state()).viewport, 'responsive mode disabled');
-  await ui('document.querySelector("#devtools").click()');
+  await ui('document.querySelector("#close-side-panel").click()');
   await waitFor(() => window.contentView.children.length === 1, 'DevTools dock closed');
   assert.equal(window.contentView.children[0].getBounds().width, window.getContentSize()[0]);
   const [x, y] = await page.executeJavaScript(`(() => {
@@ -282,7 +340,7 @@ async function smoke() {
     'Inspect element selected the local link');
   assert.equal(BrowserWindow.getAllWindows().length, 1);
 
-  await ui('document.querySelector("#reset").click()');
+  await chooseCommand('private');
   assert.equal(await ui('document.querySelector("#reset-view").hidden'), false);
   assert.ok(await ui('document.querySelector("#end-workspace").getBoundingClientRect().top') > dockTop);
   await ui('document.querySelector("#cancel-reset").click()');
@@ -347,7 +405,8 @@ async function smoke() {
   await visit(origin + '/redirect');
   await waitFor(async () => (await state()).tabs[0].error.includes('Navigation blocked'), 'redirect with embedded credentials blocked');
   assert.equal(page.getURL(), origin + '/next');
-  await ui('document.querySelector("#reset").click(); document.querySelector("#end-workspace").click(); document.querySelector("#confirm-reset").click()');
+  await chooseCommand('private');
+  await ui('document.querySelector("#end-workspace").click(); document.querySelector("#confirm-reset").click()');
   await waitFor(async () => {
     const fresh = await state();
     return !fresh.resetting && fresh.active !== originalTab && fresh.tabs.length === 1;
@@ -360,7 +419,10 @@ async function smoke() {
   const adminPage = currentPage();
   const adminState = await state();
   const adminWorkspace = adminState.workspaceId;
-  const openRename = () => ui('document.querySelector("#reset").click(); document.querySelector("#rename-workspace").click()');
+  const openRename = async () => {
+    await chooseCommand('private');
+    await ui('document.querySelector("#rename-workspace").click()');
+  };
   const submitName = name => ui('document.querySelector("#workspace-name").value = ' +
     JSON.stringify(name) + '; document.querySelector("#rename-form").requestSubmit()');
   await openRename();
@@ -373,7 +435,8 @@ async function smoke() {
   await adminPage.executeJavaScript('localStorage.setItem("role", "admin")');
   await adminPage.session.cookies.set({url: origin, name: 'role', value: 'admin'});
 
-  await ui('document.querySelector("#reset").click(); document.querySelector("#new-workspace").click()');
+  await chooseCommand('private');
+  await ui('document.querySelector("#new-workspace").click()');
   await waitFor(async () => (await state()).workspaces.length === 2, 'second workspace created');
   const userWorkspace = (await state()).workspaceId;
   await openRename();
@@ -423,7 +486,8 @@ async function smoke() {
   const invalid = await command('reset-site', {origin, tabId: originalTab});
   assert.equal(invalid.ok, false);
   assert.equal((await userSession.cookies.get({url: origin}))[0].value, 'user');
-  await ui('document.querySelector("#reset").click(); document.querySelector("#reset-site").click()');
+  await chooseCommand('private');
+  await ui('document.querySelector("#reset-site").click()');
   const prompt = await ui('document.querySelector("#privacy-confirmation").textContent');
   assert.ok(prompt.includes(origin));
   await ui('document.querySelector("#confirm-site").click()');
@@ -453,14 +517,14 @@ async function smoke() {
   assert.equal((await command('reload')).ok, true);
   assert.equal((await state()).tabs.find(tab => tab.id === userTab).url, origin + longPath);
 
-  await ui('document.querySelector("#reset").click();' +
-    'const picker = document.querySelector("#workspace-select"); picker.value = ' + JSON.stringify(adminWorkspace) +
+  await chooseCommand('private');
+  await ui('const picker = document.querySelector("#workspace-select"); picker.value = ' + JSON.stringify(adminWorkspace) +
     '; picker.dispatchEvent(new Event("change"));');
   await waitFor(async () => (await state()).workspaceId === adminWorkspace, 'return to admin workspace');
   assert.equal((await adminPage.session.cookies.get({url: origin, name: 'role'}))[0].value, 'admin');
   assert.equal(await adminPage.executeJavaScript('localStorage.getItem("role")'), 'admin');
   assert.notEqual(adminWorkspace, userWorkspace);
-  await ui('document.querySelector("#split-toggle").click()');
+  await chooseCommand('split');
   await waitFor(async () => (await state()).split?.length === 2, 'split opened with a new tab');
   const [leftId, rightId] = (await state()).split;
   assert.equal(leftId, adminState.active);
@@ -488,10 +552,10 @@ async function smoke() {
   await ui('document.querySelector("#split-left").click()');
   await waitFor(async () => (await state()).active === leftId, 'left heading activates left pane');
   assert.equal(await ui('document.querySelector("#address").value'), origin + '/next');
-  await ui('document.querySelector("#devtools").click()');
+  await chooseCommand('devtools');
   await waitFor(async () => (await state()).inspecting, 'DevTools opened for the active split pane');
   assert.ok(leftView.getVisible() && rightView.getVisible());
-  await ui('document.querySelector("#open-tools").click()');
+  await chooseCommand('tools');
   await waitFor(async () => (await state()).toolsOpen && !(await state()).inspecting, 'Tools takes over right panel');
   assert.ok(leftView.getVisible() && rightView.getVisible());
   await command('switch-workspace', userWorkspace);
@@ -502,7 +566,7 @@ async function smoke() {
   assert.deepEqual((await state()).split, [leftId, rightId]);
   assert.ok(leftView.getVisible() && rightView.getVisible());
 
-  await ui('document.querySelector("#split-toggle").click()');
+  await chooseCommand('split');
   await waitFor(async () => (await state()).split === null, 'split exited');
   assert.equal((await state()).tabs.length, 2);
   assert.ok(leftView.getVisible() && !rightView.getVisible());
@@ -535,7 +599,7 @@ async function smoke() {
   assert.deepEqual(persisted.presets[0].urls, urls);
   assert.deepEqual(Object.keys(persisted.presets[0]).sort(), ['id', 'name', 'split', 'urls']);
   await searchCommand('smoke project');
-  await paletteUI('document.querySelector("#command-search").dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))');
+  await paletteUI('setTimeout(() => document.querySelector("#command-search").dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true})), 20)');
   await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'project launched from palette');
   await waitFor(async () => (await state()).tabs.filter(tab => tab.hasPage && !tab.pending).length === 2, 'project split pages loaded');
   const project = await state();
@@ -557,13 +621,13 @@ async function smoke() {
   assert.equal(edited.presets[0].name, 'Renamed project');
   assert.deepEqual(edited.presets[0].urls, urls);
   await searchCommand('timestamp');
-  await paletteUI('document.querySelector("#command-results button").click()');
+  await paletteUI('setTimeout(() => document.querySelector("#command-results button").click(), 20)');
   await waitFor(async () => (await state()).toolsOpen && BrowserWindow.getAllWindows().length === 1, 'tool opened from palette');
   const timestampView = window.contentView.children.at(-1);
   await waitFor(async () => timestampView.webContents.getURL().endsWith('/tools.html') &&
     await timestampView.webContents.executeJavaScript('!document.querySelector("#timestamp").hidden'), 'timestamp tool selected');
   await command('open-tools');
-  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, developer tools, project presets, command palette, find in page, history, refresh, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
+  console.log('Desktop smoke passed: local page, bridge isolation, permissions, DevTools, responsive viewport, authenticator, developer tools, project presets, command palette, find in page, history, refresh, downloads, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
 }
 
 smoke().then(

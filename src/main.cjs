@@ -20,6 +20,7 @@ const responsiveBarHeight = 40;
 const splitBarHeight = 34;
 const splitGap = 4;
 const dividerWidth = 10;
+const sidePanelHeaderHeight = 32;
 const minPaneWidth = 300;
 let inspectorWidth;
 let toolsWidth;
@@ -84,7 +85,8 @@ function layout() {
   const contentHeight = height - dockHeight - top;
   const pageWidth = pageAreaWidth();
   sidePanel()?.setBounds({
-    x: pageWidth + dividerWidth, y: top, width: width - pageWidth - dividerWidth, height: contentHeight
+    x: pageWidth + dividerWidth, y: top + sidePanelHeaderHeight,
+    width: width - pageWidth - dividerWidth, height: contentHeight - sidePanelHeaderHeight
   });
 
   if (!workspace.split) {
@@ -125,7 +127,7 @@ function isDisplayed(id) {
 
 function updatePageVisibility() {
   for (const tab of workspace.tabs.values()) {
-    tab.view?.setVisible(isDisplayed(tab.id) && !tab.error && !tab.pending);
+    tab.view?.setVisible(isDisplayed(tab.id) && Boolean(tab.url) && !tab.error && !tab.pending);
   }
 }
 
@@ -212,8 +214,44 @@ function createSession() {
   current.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   current.setPermissionCheckHandler(() => false);
   current.setDevicePermissionHandler(() => false);
-  current.on('will-download', event => event.preventDefault());
+  current.on('will-download', (event, item, contents) => handleDownload(current, event, item, contents));
   return current;
+}
+
+function handleDownload(sourceSession, event, item, contents) {
+  const owner = workspace;
+  const tab = contents && [...owner.tabs.values()].find(candidate => candidate.view?.webContents === contents);
+  if (resetting || sourceSession !== owner.session || !tab || !isDisplayed(tab.id)) {
+    event.preventDefault();
+    return;
+  }
+
+  const originURL = contents.getURL() || item.getURL();
+  const origin = new URL(originURL).hostname;
+  const filename = item.getFilename().replace(/[\\/\u0000-\u001f\u007f]/g, '_').trim();
+  const safeName = filename && filename !== '.' && filename !== '..' ? filename : 'download';
+  item.setSaveDialogOptions({
+    title: origin ? 'Save download from ' + origin : 'Save download',
+    defaultPath: path.join(app.getPath('downloads'), safeName)
+  });
+  owner.downloads.add(item);
+  item.once('done', (_event, state) => {
+    owner.downloads.delete(item);
+    if (owner !== workspace || resetting || !window || window.isDestroyed()) return;
+    const labels = {completed: 'Download saved', interrupted: 'Download interrupted', cancelled: 'Download cancelled'};
+    window.webContents.send('browser:download-status', (labels[state] ?? 'Download finished') + ': ' + safeName);
+  });
+
+  // An attachment has no document commit, so keep the last page visible.
+  if (tab.pending && item.getURLChain().includes(new URL(tab.url).href)) {
+    const committed = contents.getURL();
+    tab.url = canNavigate(committed) ? committed : '';
+    tab.title = tab.url ? contents.getTitle() || new URL(tab.url).hostname : 'New tab';
+    tab.pending = false;
+    tab.loading = false;
+    tab.view.setVisible(Boolean(tab.url));
+    sendState();
+  }
 }
 
 function makeWorkspace(preferredName) {
@@ -229,7 +267,7 @@ function makeWorkspace(preferredName) {
       name = 'Workspace ' + nextWorkspace++;
     } while (workspaceNameInUse(name));
   }
-  const item = {id, name, tabs: new Map(), active: undefined, split: null, session: createSession()};
+  const item = {id, name, tabs: new Map(), active: undefined, split: null, downloads: new Set(), session: createSession()};
   workspaces.set(id, item);
   return item;
 }
@@ -290,10 +328,17 @@ function paletteAction(name, value) {
   try {
     if (name === 'state') {
       const workspacesForPalette = [...workspaces.values()].map(({id, name}) => ({id, name}));
+      const active = workspace.tabs.get(workspace.active);
+      const features = {
+        tools: Boolean(toolsPanel),
+        devtools: Boolean(inspector),
+        responsive: Boolean(active?.viewport),
+        split: Boolean(workspace.split)
+      };
       try {
-        return {ok: true, presets: listPresets(), workspaces: workspacesForPalette};
+        return {ok: true, presets: listPresets(), workspaces: workspacesForPalette, features};
       } catch (error) {
-        return {ok: true, presets: [], workspaces: workspacesForPalette, storageError: error.message};
+        return {ok: true, presets: [], workspaces: workspacesForPalette, features, storageError: error.message};
       }
     }
     if (name === 'save-preset') {
@@ -313,6 +358,30 @@ function paletteAction(name, value) {
     if (name === 'tool' && ['json', 'password', 'url', 'timestamp', 'diff', 'jwt', 'base64'].includes(value)) {
       toggleTools(value);
       return {ok: true, close: true};
+    }
+    const tab = workspace.tabs.get(workspace.active);
+    if (name === 'tools') {
+      toggleTools();
+      return {ok: true, close: true};
+    }
+    if (name === 'devtools') {
+      if (!tab?.view) return {ok: false, message: 'Open a page to use DevTools.'};
+      toggleInspector();
+      return {ok: true, close: true};
+    }
+    if (name === 'responsive') {
+      const result = setViewport(tab, tab?.viewport ? null : {width: 360, height: 800});
+      return {...result, close: result.ok};
+    }
+    if (name === 'find') {
+      if (!currentSite()) return {ok: false, message: 'Open a page to find text.'};
+      return {ok: true, close: true, afterClose: () => openFind(tab)};
+    }
+    if (name === 'private') {
+      return {ok: true, close: true, afterClose: () => window.webContents.send('browser:open-privacy')};
+    }
+    if (name === 'authenticator') {
+      return {ok: true, close: true, afterClose: () => openAuthenticator(window)};
     }
     if (name === 'split') {
       const result = toggleSplit();
@@ -481,6 +550,7 @@ async function resetSession() {
   resetting = true;
   sendState();
   const previous = workspace;
+  for (const item of previous.downloads) item.cancel();
   for (const tab of previous.tabs.values()) disposeView(tab);
   workspaces.delete(previous.id);
   try {
@@ -752,6 +822,10 @@ ipcMain.handle('browser:action', (event, action, value) => {
     case 'forward': moveHistory(tab, action); break;
     case 'reload': return reloadTab(tab);
     case 'devtools': toggleInspector(); break;
+    case 'close-side-panel':
+      if (toolsPanel) closeTools();
+      else closeInspector();
+      break;
     case 'toggle-split': return toggleSplit();
     case 'authenticator': openAuthenticator(window); break;
     case 'open-tools': toggleTools(); break;
@@ -811,6 +885,7 @@ const ready = app.whenReady().then(async () => {
   window.on('close', () => {
     closeTools();
     for (const item of workspaces.values()) {
+      for (const download of item.downloads) download.cancel();
       for (const tab of item.tabs.values()) disposeView(tab);
     }
   });
