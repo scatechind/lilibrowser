@@ -11,18 +11,17 @@
 </head>
 <body>
   <header>
-    <div class="brand"><span aria-hidden="true">li.</span> Tools</div>
-    <nav aria-label="Developer tools">
-      <button type="button" data-tool="json" aria-pressed="true">JSON</button>
-      <button type="button" data-tool="password" aria-pressed="false">Password</button>
-      <button type="button" data-tool="url" aria-pressed="false">URL</button>
-      <button type="button" data-tool="timestamp" aria-pressed="false">Timestamp</button>
-      <button type="button" data-tool="diff" aria-pressed="false">Diff</button>
-      <button type="button" data-tool="jwt" aria-pressed="false">JWT</button>
-      <button type="button" data-tool="base64" aria-pressed="false">Base64</button>
-      <button type="button" data-tool="clock" aria-pressed="false">Clock</button>
-      <button type="button" data-tool="downloads" aria-pressed="false">Downloads</button>
-    </nav>
+    <select id="tool-picker" aria-label="Developer tool">
+      <option value="json">JSON Formatter</option>
+      <option value="password">Password Generator</option>
+      <option value="url">URL Encoder / Decoder</option>
+      <option value="timestamp">Timestamp Converter</option>
+      <option value="diff">Text &amp; JSON Diff</option>
+      <option value="jwt">JWT Inspector</option>
+      <option value="base64">Base64 / Base64URL</option>
+      <option value="clock">Local Clock</option>
+      <option value="downloads">Downloads</option>
+    </select>
   </header>
   <main>
     <section id="json" aria-labelledby="json-title">

@@ -25,6 +25,8 @@ async function invoke(name, value) {
   }
 }
 
+const quickActions = ['tools', 'devtools', 'split', 'responsive', 'find'];
+
 function renderCommands() {
   const commands = [
     ...data.presets.map(item => ({title: item.name, kind: 'Open project', action: 'open-project', value: item.id})),
@@ -42,32 +44,54 @@ function renderCommands() {
     ...data.presets.map(item => ({title: 'Edit ' + item.name, kind: 'Project', edit: true, value: item}))
   ];
   const query = input.value.trim().toLowerCase();
-  matches = commands.filter(item => (item.title + ' ' + item.kind).toLowerCase().includes(query));
+  const groups = query ? [
+    ['Browser', commands.filter(item => item.kind === 'Browser')],
+    ['Tools', commands.filter(item => item.kind === 'Tool')],
+    ['Projects', commands.filter(item => ['Open project', 'Project'].includes(item.kind))],
+    ['Workspaces', commands.filter(item => item.kind === 'Switch workspace')]
+  ] : [['', commands.filter(item => quickActions.includes(item.action))]];
+  matches = [];
   selected = 0;
   results.replaceChildren();
   input.removeAttribute('aria-activedescendant');
+  for (const [label, items] of groups) {
+    const visible = items.filter(item => (item.title + ' ' + label + ' ' + item.kind).toLowerCase().includes(query));
+    if (!visible.length) continue;
+    let list = results;
+    if (label) {
+      const group = document.createElement('li');
+      const heading = document.createElement('div');
+      list = document.createElement('ul');
+      group.setAttribute('role', 'presentation');
+      heading.className = 'command-group-label';
+      heading.textContent = label;
+      heading.setAttribute('aria-hidden', 'true');
+      list.setAttribute('role', 'group');
+      list.setAttribute('aria-label', label);
+      group.append(heading, list);
+      results.append(group);
+    }
+    for (const command of visible) {
+      const index = matches.push(command) - 1;
+      const row = document.createElement('li');
+      const button = document.createElement('button');
+      row.setAttribute('role', 'presentation');
+      button.type = 'button';
+      button.id = 'command-' + index;
+      if (command.action) button.dataset.action = command.action;
+      if (typeof command.value === 'string') button.dataset.value = command.value;
+      button.setAttribute('role', 'option');
+      button.tabIndex = -1;
+      button.setAttribute('aria-selected', String(index === selected));
+      if (index === selected) input.setAttribute('aria-activedescendant', button.id);
+      button.textContent = command.title;
+      button.addEventListener('click', () => runCommand(command));
+      row.append(button);
+      list.append(row);
+    }
+  }
+  results.scrollTop = 0;
   element('no-commands').hidden = matches.length > 0;
-  matches.forEach((command, index) => {
-    const row = document.createElement('li');
-    const button = document.createElement('button');
-    const name = document.createElement('span');
-    const kind = document.createElement('span');
-    button.type = 'button';
-    row.setAttribute('role', 'presentation');
-    button.id = 'command-' + index;
-    if (command.action) button.dataset.action = command.action;
-    if (typeof command.value === 'string') button.dataset.value = command.value;
-    button.setAttribute('role', 'option');
-    button.setAttribute('aria-selected', String(index === selected));
-    if (index === selected) input.setAttribute('aria-activedescendant', button.id);
-    name.textContent = command.title;
-    kind.textContent = command.kind;
-    kind.className = 'command-kind';
-    button.append(name, kind);
-    button.addEventListener('click', () => runCommand(command));
-    row.append(button);
-    results.append(row);
-  });
 }
 
 async function refresh() {

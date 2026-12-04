@@ -1,6 +1,7 @@
 const get = id => document.getElementById(id);
 const status = get('status');
-const toolButtons = [...document.querySelectorAll('[data-tool]')];
+const picker = get('tool-picker');
+const toolSections = [...picker.options].map(option => get(option.value));
 const copyButtons = [...document.querySelectorAll('[data-copy]')];
 
 function report(message, error = false) {
@@ -24,19 +25,17 @@ function run(id, transform) {
   }
 }
 
-for (const button of toolButtons) {
-  button.addEventListener('click', () => {
-    for (const tool of toolButtons) {
-      const selected = tool === button;
-      tool.setAttribute('aria-pressed', String(selected));
-      get(tool.dataset.tool).hidden = !selected;
-    }
-    report('');
-    if (button.dataset.tool === 'timestamp') updateClock();
-    if (button.dataset.tool === 'clock') updateLocalClock();
-    if (button.dataset.tool === 'downloads') refreshDownloads();
-  });
+function selectTool(name) {
+  if (!toolSections.some(section => section.id === name)) return;
+  picker.value = name;
+  for (const section of toolSections) section.hidden = section.id !== name;
+  report('');
+  if (name === 'timestamp') updateClock();
+  if (name === 'clock') updateLocalClock();
+  if (name === 'downloads') refreshDownloads();
 }
+
+picker.addEventListener('change', () => selectTool(picker.value));
 
 for (const button of copyButtons) {
   button.addEventListener('click', async () => {
@@ -143,7 +142,7 @@ for (const [id, transform] of [['encode-base64', encodeBase64], ['decode-base64'
     transform(get('base64-input').value, get('base64-alphabet').value === 'url')));
 }
 
-window.toolsClipboard.onSelect(name => toolButtons.find(button => button.dataset.tool === name)?.click());
+window.toolsClipboard.onSelect(selectTool);
 
 const localTime = new Intl.DateTimeFormat(undefined, {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'

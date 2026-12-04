@@ -71,6 +71,12 @@ async function smoke() {
       item !== window && item.webContents.getURL().endsWith('/palette.html'));
     await waitFor(() => getPalette(), 'command palette opened');
     const picker = getPalette();
+    const query = value ?? (name === 'reset-media' ? 'camera' : name);
+    await picker.webContents.executeJavaScript(`{
+      const field = document.querySelector('#command-search');
+      field.value = ${JSON.stringify(query)};
+      field.dispatchEvent(new Event('input'));
+    }`);
     const selector = '[data-action="' + name + '"]' + (value ? '[data-value="' + value + '"]' : '');
     await waitFor(() => picker.webContents.executeJavaScript('Boolean(document.querySelector(' +
       JSON.stringify(selector) + '))'), 'command available: ' + name);
@@ -150,7 +156,14 @@ async function smoke() {
   await chooseCommand('tools');
   await waitFor(async () => (await state()).toolsOpen, 'developer tools panel opened');
   const toolsView = window.contentView.children.at(-1);
-  const toolsUI = script => toolsView.webContents.executeJavaScript(script);
+  const toolsUI = script => toolsView.webContents.executeJavaScript(`{
+    const chooseTool = name => {
+      const picker = document.querySelector('#tool-picker');
+      picker.value = name;
+      picker.dispatchEvent(new Event('change'));
+    };
+    ${script}
+  }`);
   assert.equal(BrowserWindow.getAllWindows().length, 1);
   await waitFor(() => toolsView.webContents.getURL().endsWith('/tools.html'), 'developer tools UI loaded');
   await toolsUI('document.querySelector("#json-input").value = ' +
@@ -158,15 +171,15 @@ async function smoke() {
   assert.equal(await toolsUI('document.querySelector("#json-output").value'), '{\n  "big": 9007199254740993123\n}');
   await toolsUI(`document.querySelector('[data-copy="json-output"]').click()`);
   await waitFor(async () => (await clipboard.readText()).includes('9007199254740993123'), 'formatted result copied');
-  await toolsUI(`document.querySelector('[data-tool="password"]').click(); document.querySelector("#password-form").requestSubmit()`);
+  await toolsUI(`chooseTool("password"); document.querySelector("#password-form").requestSubmit()`);
   assert.equal(await toolsUI('document.querySelector("#password-output").value.length'), 24);
-  await toolsUI(`document.querySelector('[data-tool="url"]').click();
+  await toolsUI(`chooseTool("url");
     document.querySelector("#url-input").value = "a b&c";
     document.querySelector("#encode-url").click()`);
   assert.equal(await toolsUI('document.querySelector("#url-output").value'), 'a%20b%26c');
   await toolsUI('document.querySelector("#url-input").value = "%ZZ"; document.querySelector("#decode-url").click()');
   assert.equal(await toolsUI('document.querySelector("#status").textContent'), 'The input contains an invalid percent escape.');
-  await toolsUI(`document.querySelector('[data-tool="timestamp"]').click();
+  await toolsUI(`chooseTool("timestamp");
     document.querySelector("#timestamp-input").value = "0";
     document.querySelector("#timestamp-form").requestSubmit()`);
   assert.match(await toolsUI('document.querySelector("#timestamp-output").value'), /1970-01-01T00:00:00.000Z/);
@@ -180,7 +193,7 @@ async function smoke() {
     document.querySelector('#timestamp-form').requestSubmit()`);
   assert.ok((await toolsUI('document.querySelector("#timestamp-output").value'))
     .includes('Unix milliseconds: ' + +new Date(2026, 11, 3, 9, 15)));
-  await toolsUI(`document.querySelector('[data-tool="diff"]').click();
+  await toolsUI(`chooseTool("diff");
     document.querySelector("#diff-before").value = '{"a":1,"b":2}';
     document.querySelector("#diff-after").value = '{"b":2,"a":1.0}';
     document.querySelector("#diff-mode").value = "json";
@@ -188,13 +201,13 @@ async function smoke() {
   assert.equal(await toolsUI('document.querySelector("#status").textContent'), 'No differences.');
   const sampleJwt = Buffer.from('{"alg":"none"}').toString('base64url') + '.' +
     Buffer.from('{"exp":0}').toString('base64url') + '.';
-  await toolsUI('document.querySelector(\`[data-tool="jwt"]\`).click();' +
+  await toolsUI('chooseTool("jwt");' +
     'document.querySelector("#jwt-input").value = ' + JSON.stringify(sampleJwt) +
     '; document.querySelector("#inspect-jwt").click()');
   const decodedJwt = await toolsUI('document.querySelector("#jwt-output").value');
   assert.match(decodedJwt, /Signature not verified/);
   assert.match(decodedJwt, /exp: 1970-01-01T00:00:00.000Z/);
-  await toolsUI(`document.querySelector('[data-tool="base64"]').click();
+  await toolsUI(`chooseTool("base64");
     document.querySelector("#base64-input").value = "hello";
     document.querySelector("#base64-alphabet").value = "url";
     document.querySelector("#encode-base64").click()`);
@@ -207,6 +220,18 @@ async function smoke() {
   assert.equal(toolsView.getBounds().x, pageView.getBounds().width + 10);
   assert.equal(toolsView.getBounds().height + 32, pageView.getBounds().height);
   assert.equal(await ui('document.querySelector("#side-panel-title").textContent'), 'Tools');
+  const originalBounds = window.getBounds();
+  window.setSize(880, originalBounds.height);
+  await waitFor(async () => await toolsUI('innerWidth <= 450'), 'Tools switched to a narrow panel');
+  assert.ok(await toolsUI(`{
+    const picker = document.querySelector('#tool-picker');
+    picker.focus();
+    document.activeElement === picker && picker.getBoundingClientRect().right <= innerWidth &&
+      !document.querySelector('#base64').hidden &&
+      getComputedStyle(document.querySelector('main')).animationName ===
+        (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'tool-appear');
+  }`));
+  window.setBounds(originalBounds);
   const toolsDivider = (await state()).divider;
   await ui('document.querySelector("#side-panel-divider").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft"}))');
   await waitFor(async () => (await state()).divider === toolsDivider - 20, 'Tools panel resized');
@@ -710,6 +735,16 @@ async function smoke() {
   const searchCommand = query => paletteUI('(() => { const field = document.querySelector("#command-search"); field.value = ' +
     JSON.stringify(query) + '; field.dispatchEvent(new Event("input")); })()');
   await waitFor(() => paletteUI('document.querySelectorAll("#command-results button").length > 0'), 'palette commands loaded');
+  assert.equal(await paletteUI('document.querySelectorAll("#command-results button").length'), 5);
+  if (app.commandLine.hasSwitch('force-prefers-reduced-motion')) {
+    assert.equal(await paletteUI("matchMedia('(prefers-reduced-motion: reduce)').matches"), true);
+  }
+  assert.ok(await paletteUI(`getComputedStyle(document.querySelector('main')).animationName ===
+    (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'palette-appear')`));
+  await searchCommand('json');
+  assert.equal(await paletteUI('document.querySelector("#command-results [role=group]").getAttribute("aria-label")'), 'Tools');
+  await paletteUI(`document.querySelector('#command-search').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown'}))`);
+  assert.match(await paletteUI('document.querySelector("#command-results [aria-selected=true]").textContent'), /Diff/);
   await searchCommand('new project');
   await paletteUI('document.querySelector("#command-results button").click()');
   const urls = [devOrigin + '/next', origin + '/next', origin + '/lazy'];

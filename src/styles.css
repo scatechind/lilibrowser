@@ -21,16 +21,15 @@ button:disabled { color: #888c82; cursor: default; }
 .mark { position: absolute; top: 24px; left: 30px; color: var(--green); font: 700 30px Georgia, serif; letter-spacing: -.07em; }
 .dock { position: absolute; inset: auto 0 0; height: var(--dock-height); padding: 0 14px; display: flex; gap: 12px; align-items: center; border-top: 1px solid var(--line); background: #f0efe9; }
 .navigation, .tabs, .tools { display: flex; align-items: center; gap: 3px; }
-.navigation button { width: 31px; height: 33px; padding: 0; font-size: 19px; }
+.navigation button, #new-tab { width: 32px; height: 33px; padding: 0; font-size: 19px; }
 .tabs { min-width: 0; max-width: min(37vw, 510px); }
 #tabs { display: flex; align-items: center; gap: 4px; list-style: none; overflow: auto; scrollbar-width: none; margin: 0; padding: 4px; }
 #tabs li { flex: none; display: flex; align-items: center; border-radius: 999px; }
-#tabs li.selected { color: #fff; background: var(--green); }
-#tabs li.selected button:hover { background: #276451; }
+#tabs li.selected { color: var(--green); background: #dce8e0; }
+#tabs li.selected button:hover { background: #cdded3; }
 .tab-select { display: flex; align-items: center; gap: 5px; border-radius: 999px; min-width: 0; max-width: 130px; font-size: 12px; padding: 6px 9px; }
 .tab-select span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tab-close { border-radius: 999px; margin-right: 3px; padding: 2px 5px; }
-#new-tab { font-size: 19px; padding: 2px 7px; }
 .address-slot { position: relative; flex: 1; min-width: 135px; }
 #address-form { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 6px 0 10px; height: 33px; border: 1px solid var(--line); border-radius: 6px; background: #f7f6f2; }
 #address-form:focus-within { border-color: var(--green); }
@@ -55,7 +54,11 @@ kbd { color: var(--muted); white-space: nowrap; font: 11px ui-monospace, monospa
 .error h1 { font-size: 26px; }
 .error p { color: var(--muted); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (max-width: 1000px) { .dock { gap: 6px; padding-inline: 10px; } .tabs { max-width: 30vw; } .dock:has(#reset-view:not([hidden])) .tabs { max-width: 24vw; } }
+@media (max-width: 1000px) {
+  .dock { gap: 6px; padding-inline: 10px; }
+  .tabs { max-width: 24vw; }
+  #command-key { display: none; }
+}
 
 #reset-view {
   position: absolute;
@@ -187,3 +190,9 @@ body.tools-open #content .error { width: min(480px, 80%); }
 body.responsive-mode #side-panel-header { top: 40px; }
 body.split-mode #side-panel-header { top: 34px; }
 body.split-mode.responsive-mode #side-panel-header { top: 74px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .dock button, #tabs li, #address-form {
+    transition: color 100ms ease, background-color 100ms ease, border-color 100ms ease, box-shadow 100ms ease;
+  }
+}
