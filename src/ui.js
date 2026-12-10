@@ -110,21 +110,21 @@ function renderWorkspaceButtons(state) {
     workspaceButtons.delete(id);
   }
 
-  for (const [index, {id, name}] of state.workspaces.entries()) {
+  for (const [index, {id, name, color}] of state.workspaces.entries()) {
     let button = workspaceButtons.get(id);
     if (!button) {
       button = document.createElement('button');
       button.type = 'button';
-      const number = document.createElement('span');
-      number.className = 'workspace-number';
-      number.setAttribute('aria-hidden', 'true');
-      button.append(number, document.createElement('span'));
+      const swatch = document.createElement('span');
+      swatch.className = 'workspace-swatch';
+      swatch.setAttribute('aria-hidden', 'true');
+      button.append(swatch, document.createElement('span'));
       button.addEventListener('click', () => action('switch-workspace', id));
       workspaceButtons.set(id, button);
       titleWorkspaces.append(button);
     }
     const key = String((index + 1) % 10);
-    button.firstElementChild.textContent = String(index + 1);
+    button.dataset.color = color;
     button.lastElementChild.textContent = name;
     button.title = name + ' (' + (workspaceModifier === 'Meta' ? '⌘' : 'Ctrl') + '+Shift+' + key + ')';
     button.setAttribute('aria-keyshortcuts', workspaceModifier + '+Shift+' + key);

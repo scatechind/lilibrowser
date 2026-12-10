@@ -48,7 +48,7 @@ function snapshot() {
     workspaceColor: workspace.color,
     split: workspace.split,
     splitWidth: workspace.split ? pageAreaWidth() : null,
-    workspaces: [...workspaces.values()].map(({id, name}) => ({id, name})),
+    workspaces: [...workspaces.values()].map(({id, name, color}) => ({id, name, color})),
     site: currentSite(),
     resetting,
     find: pageFind ? {count: pageFind.count, current: pageFind.current} : null,
