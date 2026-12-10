@@ -1,8 +1,10 @@
 :root {
   color-scheme: light;
   --paper: #f7f6f2;
+  --surface: #fcfbf8;
   --ink: #242823;
   --green: #155746;
+  --tint: #e2ebe3;
   --line: #d8d7cf;
   --muted: #565e56;
   background: var(--paper);
@@ -11,43 +13,131 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; padding: 0 24px 24px; }
-.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 9px; font-weight: 650; }
-.brand span { font: 700 29px Georgia, serif; color: var(--green); letter-spacing: -.07em; }
-h1, h2 { font: 400 34px Georgia, serif; letter-spacing: -.035em; }
-h1 { margin: 26px 0 18px; }
-h2 { margin: 0 0 12px; font-size: 25px; }
-p { color: var(--muted); line-height: 1.5; }
+body { margin: 0; padding: 0 16px 16px; }
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+h1, h2 { margin: 0; font-weight: 650; }
+h1 { font-size: 17px; }
+h2 { font-size: 15px; }
+p { margin: 0; color: var(--muted); line-height: 1.5; }
 button, input, summary { font: inherit; }
 button, summary { cursor: pointer; }
-button { color: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 6px 9px; white-space: nowrap; }
+button {
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
 button:hover:not(:disabled), summary:hover { background: #eeede7; }
 button:disabled { opacity: .55; cursor: default; }
-.primary { border-color: var(--green); color: var(--green); }
+.primary, .copy { color: var(--green); background: var(--tint); border-color: transparent; }
+.primary:hover:not(:disabled), .copy:hover:not(:disabled) { background: #d5e4d8; }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-#accounts { padding: 0; margin: 0; list-style: none; }
-.account { padding: 17px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.account-heading, .code-row, .time-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+main { padding-top: 12px; }
+#availability, #empty {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#empty p { margin-top: 4px; }
+#accounts { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.account {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.account-heading, .code-row, .time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
 .account-heading { align-items: flex-start; }
-.account-name { margin: 0; font: 400 23px Georgia, serif; }
-.account-detail { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+.identity { min-width: 0; overflow-wrap: anywhere; }
+.account-detail { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .account-options { flex: none; position: relative; }
-.account-options summary { list-style: none; border-radius: 5px; padding: 0 7px 3px; font-size: 20px; line-height: 1; }
+.account-options summary {
+  list-style: none;
+  border-radius: 5px;
+  width: 28px;
+  text-align: center;
+  font-size: 21px;
+  line-height: 26px;
+}
 .account-options summary::-webkit-details-marker { display: none; }
-.option-menu { position: absolute; z-index: 1; right: 0; top: 100%; display: flex; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 3px; }
+.option-menu {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  top: 100%;
+  display: grid;
+  min-width: 140px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: 0 3px 12px #24282318;
+}
+.option-menu button { text-align: left; border-color: transparent; }
 .code-row { margin-top: 8px; }
-.code { font: 400 clamp(26px, 8vw, 38px) ui-monospace, monospace; font-variant-numeric: tabular-nums; letter-spacing: .025em; white-space: nowrap; }
-.copy { color: var(--green); }
+.code {
+  color: var(--green);
+  font: 500 clamp(24px, 7vw, 34px) ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .025em;
+  white-space: nowrap;
+}
+.copy { min-width: 68px; }
 .time-row { margin-top: 7px; }
 progress { flex: 1; min-width: 0; height: 3px; appearance: none; border: 0; }
-progress::-webkit-progress-bar { background: var(--line); }
-progress::-webkit-progress-value { background: var(--green); }
-.remaining { min-width: 32px; text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-dialog { width: min(380px, calc(100% - 32px)); color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 9px; padding: 20px; }
+progress::-webkit-progress-bar { background: var(--tint); border-radius: 3px; }
+progress::-webkit-progress-value { background: var(--green); border-radius: 3px; }
+.remaining { min-width: 30px; text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+dialog {
+  width: min(380px, calc(100% - 32px));
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 18px;
+}
 dialog::backdrop { background: #24282340; }
 form { display: grid; gap: 8px; }
-form input { min-width: 0; padding: 7px; background: white; border: 1px solid var(--line); border-radius: 5px; }
-.actions { display: flex; justify-content: flex-end; gap: 6px; }
-#message, #setup-message { margin-block: 8px 0; font-size: 12px; }
+form h2 { margin-bottom: 6px; font-size: 18px; }
+form label span { color: var(--muted); font-size: 12px; }
+form input {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: white;
+}
+.actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+#message, #setup-message { margin-top: 8px; font-size: 12px; }
+#setup-message { color: #87321f; }
 #message:empty, #setup-message:empty { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  button, summary { transition: background-color 100ms ease; }
+  main { animation: accounts-appear 140ms ease-out; }
+}
+@keyframes accounts-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

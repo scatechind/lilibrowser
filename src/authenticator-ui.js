@@ -30,6 +30,7 @@ function createRow(account) {
   const heading = document.createElement('div');
   heading.className = 'account-heading';
   const identity = document.createElement('div');
+  identity.className = 'identity';
   const name = document.createElement('h2');
   name.className = 'account-name';
   const separator = account.label.indexOf(':');
@@ -86,9 +87,13 @@ function createRow(account) {
   codeRow.className = 'code-row';
   const code = document.createElement('span');
   code.className = 'code';
+  let copyFeedback;
   const copy = button('Copy', async () => {
     const result = await action('copy', account.id);
     find('message').textContent = result.ok ? 'Code copied.' : result.message;
+    clearTimeout(copyFeedback);
+    copy.textContent = result.ok ? 'Copied' : 'Copy';
+    if (result.ok) copyFeedback = setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
   });
   copy.className = 'copy';
   copy.setAttribute('aria-label', 'Copy code for ' + account.label);

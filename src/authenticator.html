@@ -10,23 +10,25 @@
 </head>
 <body>
   <header class="toolbar">
-    <div class="brand"><span aria-hidden="true">li.</span> Lilibrowser</div>
+    <h1>Accounts</h1>
     <button id="add-account" class="primary" type="button" hidden><span aria-hidden="true">+</span> Add account</button>
   </header>
   <main>
-    <h1>Authenticator</h1>
     <p id="availability" role="status" hidden></p>
-    <p id="empty" hidden>No accounts yet. Add a setup key or TOTP link to begin.</p>
+    <div id="empty" hidden>
+      <h2>No accounts yet</h2>
+      <p>Add a setup key or TOTP link from the service you want to protect.</p>
+    </div>
     <ul id="accounts" aria-label="Authenticator accounts"></ul>
     <p id="message" role="status"></p>
   </main>
   <dialog id="setup-dialog" aria-labelledby="setup-title">
     <form id="setup">
       <h2 id="setup-title">Add account</h2>
-      <label for="label">Account name</label>
-      <input id="label" maxlength="80" autocomplete="off" placeholder="Optional for setup links" autofocus>
+      <label for="label">Account name <span>(optional for TOTP links)</span></label>
+      <input id="label" maxlength="80" autocomplete="off" autofocus>
       <label for="setup-key">Setup key or TOTP link</label>
-      <input id="setup-key" type="password" autocomplete="off" spellcheck="false" maxlength="4096" required>
+      <input id="setup-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="4096" required>
       <p id="setup-message" role="status"></p>
       <div class="actions">
         <button type="button" id="cancel-setup">Cancel</button>
