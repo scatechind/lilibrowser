@@ -140,7 +140,7 @@ function render(state) {
   divider.hidden = dividerPosition === null;
   sidePanelHeader.hidden = divider.hidden;
   if (!divider.hidden) {
-    const label = {tools: 'Tools', authenticator: 'Authenticator'}[state.utilityPanel] ?? 'DevTools';
+    const label = {tools: 'Tools', authenticator: 'Authenticator', workspace: 'Workspace Settings'}[state.utilityPanel] ?? 'DevTools';
     find('side-panel-title').textContent = label;
     find('close-side-panel').setAttribute('aria-label', 'Close ' + label);
     document.documentElement.style.setProperty('--divider-left', dividerPosition + 'px');
@@ -166,7 +166,6 @@ function render(state) {
   commands.disabled = state.resetting;
   site = state.site;
   const finding = Boolean(state.find);
-  if (finding && !resetView.hidden) showPrivacy(false);
   if (findBar.hidden === finding) {
     findBar.hidden = !finding;
     for (const selector of ['.navigation', '.tabs', '.address-slot', '.tools']) {
@@ -188,10 +187,19 @@ function render(state) {
   workspaceSelect.value = state.workspaceId;
   document.documentElement.dataset.workspaceColor = state.workspaceColor;
   workspaceColor.value = state.workspaceColor;
+  const workspaceSettingsOpen = state.utilityPanel === 'workspace';
+  if (resetView.hidden === workspaceSettingsOpen) {
+    updateConfirmation(null);
+    resetView.hidden = !workspaceSettingsOpen;
+    activeWorkspace.setAttribute('aria-expanded', String(workspaceSettingsOpen));
+    renameId = undefined;
+    renameError.textContent = '';
+    if (workspaceSettingsOpen) workspaceSelect.focus();
+  }
   const workspaceNameInDock = workspaceSelect.selectedOptions[0]?.textContent ?? '';
   if (activeWorkspaceName.textContent !== workspaceNameInDock) {
     activeWorkspaceName.textContent = workspaceNameInDock;
-    activeWorkspace.title = workspaceNameInDock ? 'Active workspace: ' + workspaceNameInDock : '';
+    activeWorkspace.title = workspaceNameInDock ? 'Workspace settings for ' + workspaceNameInDock : '';
     activeWorkspace.hidden = !workspaceNameInDock;
   }
   find('new-workspace').disabled = state.workspaces.length >= 6;
@@ -216,8 +224,13 @@ for (const id of ['back', 'forward', 'reload']) {
   find(id).addEventListener('click', () => action(id));
 }
 commands.addEventListener('click', () => action('open-palette'));
+activeWorkspace.addEventListener('click', () => {
+  if (resetView.hidden) action('open-workspace-settings');
+  else closeWorkspaceSettings();
+});
 find('close-side-panel').addEventListener('click', async () => {
-  if ((await action('close-side-panel'))?.ok) commands.focus();
+  if (!resetView.hidden) await closeWorkspaceSettings();
+  else if ((await action('close-side-panel'))?.ok) commands.focus();
 });
 findInput.addEventListener('input', () => {
   findCount.textContent = '';
@@ -311,37 +324,31 @@ function updateConfirmation(mode) {
     : 'Close all tabs and discard data in this workspace?';
   find('confirm-site').hidden = mode !== 'site';
   find('confirm-reset').hidden = mode !== 'workspace';
-  find('cancel-reset').textContent = mode ? 'Cancel' : 'Close';
+  find('cancel-reset').hidden = !mode;
 }
 
-function showPrivacy(visible) {
+async function closeWorkspaceSettings() {
+  if (!resetView.hidden && (await action('close-side-panel'))?.ok) activeWorkspace.focus();
+}
+
+find('cancel-reset').addEventListener('click', () => {
   updateConfirmation(null);
-  resetView.hidden = !visible;
-  renameId = undefined;
-  renameError.textContent = '';
-  for (const selector of ['.navigation', '.tabs', '.address-slot', '#open-palette', '#side-panel-header', '#split-view', '#responsive-bar', '#side-panel-divider']) {
-    document.querySelector(selector).inert = visible;
-  }
-  (visible ? workspaceSelect : commands).focus();
-}
-
-window.browser.onOpenPrivacy(() => showPrivacy(true));
-find('cancel-reset').addEventListener('click', () => showPrivacy(false));
+  workspaceSelect.focus();
+});
 resetView.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     event.preventDefault();
-    showPrivacy(false);
+    closeWorkspaceSettings();
   }
 });
 workspaceSelect.addEventListener('change', async () => {
-  await action('switch-workspace', workspaceSelect.value);
-  showPrivacy(false);
+  if ((await action('switch-workspace', workspaceSelect.value))?.ok) activeWorkspace.focus();
 });
 workspaceColor.addEventListener('change', () => {
   action('set-workspace-color', {id: workspaceSelect.value, color: workspaceColor.value});
 });
 find('new-workspace').addEventListener('click', async () => {
-  showPrivacy(false);
+  await closeWorkspaceSettings();
   if ((await action('new-workspace'))?.ok) focusAddress();
 });
 find('rename-workspace').addEventListener('click', () => {
@@ -360,7 +367,7 @@ renameForm.addEventListener('submit', async event => {
   try {
     const result = await action('rename-workspace', {id: renameId, name: workspaceName.value},
       message => { renameError.textContent = message; });
-    if (result?.ok && !renameForm.hidden) showPrivacy(false);
+    if (result?.ok && !renameForm.hidden) closeWorkspaceSettings();
   } finally {
     save.disabled = false;
   }
@@ -376,11 +383,11 @@ find('end-workspace').addEventListener('click', () => {
 });
 find('confirm-site').addEventListener('click', async () => {
   const expected = confirmation;
-  showPrivacy(false);
+  await closeWorkspaceSettings();
   if ((await action('reset-site', expected))?.ok) notify('Site data cleared');
 });
 find('confirm-reset').addEventListener('click', async () => {
-  showPrivacy(false);
+  await closeWorkspaceSettings();
   if ((await action('reset'))?.ok) notify('Workspace ended');
 });
 

@@ -51,8 +51,8 @@ function snapshot() {
     inspecting: Boolean(inspector && inspector.tabId === workspace.active),
     toolsOpen: utilityPanel?.kind === 'tools',
     utilityPanel: utilityPanel?.kind ?? null,
-    divider: sidePanel() ? pageAreaWidth() : null,
-    dividerMax: sidePanel() ? window.getContentSize()[0] - minimumPanelWidth() - dividerWidth : null,
+    divider: hasSidePanel() ? pageAreaWidth() : null,
+    dividerMax: hasSidePanel() ? window.getContentSize()[0] - minimumPanelWidth() - dividerWidth : null,
     viewport: workspace.tabs.get(workspace.active)?.viewport ?? null,
     tabs: [...workspace.tabs.values()].map(({id, title, url, loading, pending, error, view}) => ({
       id, title, url, loading, pending, error, hasPage: Boolean(view),
@@ -62,8 +62,8 @@ function snapshot() {
   };
 }
 
-function sidePanel() {
-  return inspector?.view ?? utilityPanel?.view;
+function hasSidePanel() {
+  return Boolean(inspector || utilityPanel);
 }
 
 function minimumPanelWidth() {
@@ -72,7 +72,7 @@ function minimumPanelWidth() {
 
 function pageAreaWidth() {
   const [width] = window.getContentSize();
-  if (!sidePanel()) return width;
+  if (!hasSidePanel()) return width;
   const preferredWidth = utilityPanel
     ? (utilityWidth ?? Math.min(640, Math.round(width * 0.48)))
     : (inspectorWidth ?? Math.min(600, Math.round(width * 0.45)));
@@ -87,7 +87,7 @@ function layout() {
   const top = (activeTab?.viewport ? responsiveBarHeight : 0) + (workspace.split ? splitBarHeight : 0);
   const contentHeight = height - dockHeight - top;
   const pageWidth = pageAreaWidth();
-  sidePanel()?.setBounds({
+  (inspector?.view ?? utilityPanel?.view)?.setBounds({
     x: pageWidth + dividerWidth, y: top + sidePanelHeaderHeight,
     width: width - pageWidth - dividerWidth, height: contentHeight - sidePanelHeaderHeight
   });
@@ -510,7 +510,7 @@ function paletteAction(name, value) {
       return {ok: true, close: true, afterClose: () => resetMediaPermissions(owner, site.origin)};
     }
     if (name === 'private') {
-      return {ok: true, close: true, afterClose: () => window.webContents.send('browser:open-privacy')};
+      return {ok: true, close: true, afterClose: openWorkspaceSettings};
     }
     if (name === 'authenticator') {
       return {ok: true, close: true, afterClose: toggleAuthenticator};
@@ -793,8 +793,10 @@ function closeUtilityPanel() {
   if (!utilityPanel) return;
   const {view} = utilityPanel;
   utilityPanel = null;
-  window.contentView.removeChildView(view);
-  if (!view.webContents.isDestroyed()) view.webContents.close({waitForBeforeUnload: false});
+  if (view) {
+    window.contentView.removeChildView(view);
+    if (!view.webContents.isDestroyed()) view.webContents.close({waitForBeforeUnload: false});
+  }
   layout();
   sendState();
 }
@@ -813,6 +815,15 @@ function openUtilityPanel(kind, createView) {
   layout();
   sendState();
   return view;
+}
+
+function openWorkspaceSettings() {
+  if (utilityPanel?.kind === 'workspace') return;
+  closeInspector();
+  closeUtilityPanel();
+  utilityPanel = {kind: 'workspace'};
+  layout();
+  sendState();
 }
 
 function toggleTools(section) {
@@ -886,7 +897,7 @@ function openInspector(tab) {
 }
 
 function resizeSidePanel(position) {
-  if (!sidePanel() || !Number.isFinite(position)) return;
+  if (!hasSidePanel() || !Number.isFinite(position)) return;
   const [width] = window.getContentSize();
   const panelWidth = Math.max(minimumPanelWidth(), Math.min(width - minPaneWidth - dividerWidth,
     width - Math.round(position) - dividerWidth));
@@ -1026,6 +1037,7 @@ ipcMain.handle('browser:action', (event, action, value) => {
     case 'forward': moveHistory(tab, action); break;
     case 'reload': return reloadTab(tab);
     case 'devtools': toggleInspector(); break;
+    case 'open-workspace-settings': openWorkspaceSettings(); break;
     case 'close-side-panel':
       if (utilityPanel) closeUtilityPanel();
       else closeInspector();
@@ -1096,7 +1108,7 @@ const ready = app.whenReady().then(async () => {
   });
   window.on('resize', () => {
     layout();
-    if (sidePanel() || workspace.split) sendState();
+    if (hasSidePanel() || workspace.split) sendState();
   });
   window.on('close', () => {
     closeUtilityPanel();

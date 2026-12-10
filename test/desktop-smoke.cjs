@@ -98,7 +98,7 @@ async function smoke() {
   await waitFor(async () => await pageTitle() === 'New tab', 'initial tab rendered');
   assert.equal(currentPage(), undefined, 'Blank tabs should not allocate a web page');
   assert.deepEqual(await ui('[...document.querySelectorAll(".tools > button")].map(button => button.id)'),
-    ['open-palette']);
+    ['active-workspace', 'open-palette']);
   if (process.env.LILI_SCREENSHOT) {
     const image = await window.webContents.capturePage();
     assert.ok(!image.isEmpty(), 'Expected a rendered start page');
@@ -486,9 +486,9 @@ async function smoke() {
 
   await chooseCommand('private');
   assert.equal(await ui('document.querySelector("#reset-view").hidden'), false);
-  assert.ok(await ui('document.querySelector("#end-workspace").getBoundingClientRect().top') > dockTop);
-  await ui('document.querySelector("#cancel-reset").click()');
-  assert.equal(await ui('document.querySelector("#reset-view").hidden'), true);
+  assert.ok(await ui('document.querySelector("#end-workspace").getBoundingClientRect().bottom') < dockTop);
+  await ui('document.querySelector("#close-side-panel").click()');
+  await waitFor(() => ui('document.querySelector("#reset-view").hidden'), 'Workspace Settings closed');
   assert.equal(page.getURL(), origin + '/');
 
   const oldSession = page.session;
@@ -588,6 +588,20 @@ async function smoke() {
   const adminPage = currentPage();
   const adminState = await state();
   const adminWorkspace = adminState.workspaceId;
+  await ui('document.querySelector("#active-workspace").click()');
+  await waitFor(async () => (await state()).utilityPanel === 'workspace', 'workspace label opened settings');
+  const adminView = window.contentView.children.find(view => view.webContents === adminPage);
+  assert.ok(adminView.getVisible());
+  assert.equal(adminView.getBounds().width, (await state()).divider);
+  assert.ok(await ui(`{
+    const panel = document.querySelector('#reset-view');
+    const dock = document.querySelector('.dock');
+    !panel.hidden && panel.getBoundingClientRect().bottom <= dock.getBoundingClientRect().top &&
+      document.querySelector('#active-workspace').getAttribute('aria-expanded') === 'true';
+  }`));
+  await ui('document.querySelector("#active-workspace").click()');
+  await waitFor(async () => (await state()).utilityPanel === null, 'workspace label closed settings');
+  assert.equal(adminView.getBounds().width, window.getContentSize()[0]);
   const chooseWorkspaceColor = color => ui(`{
     const picker = document.querySelector('#workspace-color');
     picker.value = ${JSON.stringify(color)};
@@ -599,7 +613,7 @@ async function smoke() {
   await waitFor(async () => await dockColor() === 'rgb(226, 236, 223)', 'active workspace color applied');
   assert.equal(await ui('getComputedStyle(document.documentElement).backgroundColor'), 'rgb(237, 244, 235)');
   assert.equal((await command('set-workspace-color', {id: adminWorkspace, color: 'invalid'})).ok, false);
-  await ui('document.querySelector("#cancel-reset").click()');
+  await ui('document.querySelector("#close-side-panel").click()');
   const dockWorkspace = () => ui('document.querySelector("#active-workspace-name").textContent');
   assert.equal(await dockWorkspace(), adminState.workspaces.find(item => item.id === adminWorkspace).name);
   const openRename = async () => {
@@ -628,7 +642,7 @@ async function smoke() {
   await chooseCommand('private');
   await chooseWorkspaceColor('sky');
   await waitFor(async () => await dockColor() === 'rgb(226, 237, 247)', 'second workspace has its own color');
-  await ui('document.querySelector("#cancel-reset").click()');
+  await ui('document.querySelector("#close-side-panel").click()');
   await openRename();
   await submitName('admin');
   await waitFor(() => ui('document.querySelector("#rename-error").textContent.includes("already in use")'), 'duplicate name rejected');
