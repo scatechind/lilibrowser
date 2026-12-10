@@ -631,7 +631,7 @@ async function smoke() {
   await waitFor(() => ui('document.querySelector("#reset-view").hidden'), 'rename menu closed');
   assert.equal((await state()).active, adminState.active);
   await waitFor(async () => await dockWorkspace() === 'Admin', 'dock shows the active workspace name');
-  assert.equal(await ui('document.querySelector("#title-bar-workspace").textContent'), 'Admin');
+  assert.equal(await ui('document.querySelector("#title-bar-workspaces [aria-current=true] span:last-child").textContent'), 'Admin');
   assert.equal(window.getTitle(), 'Lilibrowser · Admin');
   assert.equal(currentPage(), adminPage);
   await adminPage.executeJavaScript('localStorage.setItem("role", "admin")');
@@ -851,6 +851,19 @@ async function smoke() {
   await waitFor(async () => timestampView.webContents.getURL().endsWith('/tools.html') &&
     await timestampView.webContents.executeJavaScript('!document.querySelector("#timestamp").hidden'), 'timestamp tool selected');
   await command('open-tools');
+  for (let count = (await state()).workspaces.length; count < 10; count++) {
+    assert.equal((await command('new-workspace')).ok, true);
+  }
+  const fullList = (await state()).workspaces;
+  assert.equal(fullList.length, 10);
+  assert.equal((await command('new-workspace')).ok, false);
+  await waitFor(() => ui('document.querySelectorAll("#title-bar-workspaces button").length === 10'), 'all workspaces shown');
+  await ui('document.querySelector("#title-bar-workspaces button:nth-child(2)").click()');
+  await waitFor(async () => (await state()).workspaceId === fullList[1].id, 'title bar click switched workspace');
+  press('0', [primary, 'shift']);
+  await waitFor(async () => (await state()).workspaceId === fullList[9].id, 'shortcut switched to the tenth workspace');
+  await waitFor(() => ui('document.querySelector("#title-bar-workspaces button:nth-child(10)").getAttribute("aria-current") === "true"'),
+    'tenth workspace highlighted');
   console.log('Desktop smoke passed: local page, bridge isolation, camera and microphone permissions, DevTools, responsive viewport, authenticator, developer tools, project presets, command palette, find in page, history, refresh, downloads, live local clock, link tabs, shortcuts, copy, tabs and Split View, redirect policy, workspace isolation and site reset');
 }
 

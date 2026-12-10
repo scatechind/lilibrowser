@@ -9,6 +9,9 @@ const findBar = find('find-bar');
 const findInput = find('find-input');
 const findCount = find('find-count');
 const workspaceSelect = find('workspace-select');
+const titleWorkspaces = find('title-bar-workspaces');
+const workspaceButtons = new Map();
+const workspaceModifier = navigator.platform.startsWith('Mac') ? 'Meta' : 'Control';
 const activeWorkspace = find('active-workspace');
 const workspaceColor = find('workspace-color');
 const activeWorkspaceName = find('active-workspace-name');
@@ -97,6 +100,37 @@ function renderSplit(state) {
       : tab.error ? tab.error : tab.pending ? 'Loading…' : !tab.hasPage ? 'Select this pane to reload.' : '';
     message.hidden = !emptyText;
     message.textContent = emptyText;
+  }
+}
+
+function renderWorkspaceButtons(state) {
+  for (const [id, button] of workspaceButtons) {
+    if (state.workspaces.some(item => item.id === id)) continue;
+    button.remove();
+    workspaceButtons.delete(id);
+  }
+
+  for (const [index, {id, name}] of state.workspaces.entries()) {
+    let button = workspaceButtons.get(id);
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      const number = document.createElement('span');
+      number.className = 'workspace-number';
+      number.setAttribute('aria-hidden', 'true');
+      button.append(number, document.createElement('span'));
+      button.addEventListener('click', () => action('switch-workspace', id));
+      workspaceButtons.set(id, button);
+      titleWorkspaces.append(button);
+    }
+    const key = String((index + 1) % 10);
+    button.firstElementChild.textContent = String(index + 1);
+    button.lastElementChild.textContent = name;
+    button.title = name + ' (' + (workspaceModifier === 'Meta' ? '⌘' : 'Ctrl') + '+Shift+' + key + ')';
+    button.setAttribute('aria-keyshortcuts', workspaceModifier + '+Shift+' + key);
+    if (id === state.workspaceId) button.setAttribute('aria-current', 'true');
+    else button.removeAttribute('aria-current');
+    button.disabled = state.resetting;
   }
 }
 
@@ -199,11 +233,11 @@ function render(state) {
   const workspaceNameInDock = workspaceSelect.selectedOptions[0]?.textContent ?? '';
   if (activeWorkspaceName.textContent !== workspaceNameInDock) {
     activeWorkspaceName.textContent = workspaceNameInDock;
-    find('title-bar-workspace').textContent = workspaceNameInDock;
     activeWorkspace.title = workspaceNameInDock ? 'Workspace settings for ' + workspaceNameInDock : '';
     activeWorkspace.hidden = !workspaceNameInDock;
   }
-  find('new-workspace').disabled = state.workspaces.length >= 6;
+  renderWorkspaceButtons(state);
+  find('new-workspace').disabled = state.workspaces.length >= state.maxWorkspaces;
   find('reset-site').disabled = !site;
   renderSplit(state);
   const isNewTab = Boolean(active && !active.url && !state.resetting && !splitTabs);

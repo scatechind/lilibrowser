@@ -54,7 +54,25 @@ body.mac-title-bar { --title-bar-left: 80px; --title-bar-right: 0px; }
 }
 .title-bar-mark { font: 700 17px Georgia, serif; color: var(--green); }
 .title-bar-app { color: #242823; font-weight: 650; }
-#title-bar-workspace { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#title-bar-workspaces { display: flex; gap: 3px; min-width: 0; flex: 1; }
+#title-bar-workspaces button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 24px;
+  max-width: 132px;
+  padding: 3px 5px;
+  -webkit-app-region: no-drag;
+}
+#title-bar-workspaces button[aria-current="true"] {
+  background: #fcfbf8;
+  color: var(--green);
+  font-weight: 650;
+  box-shadow: inset 0 -2px var(--green);
+}
+.workspace-number { flex: none; font-size: 10px; font-variant-numeric: tabular-nums; }
+#title-bar-workspaces button span:last-child { overflow: hidden; text-overflow: ellipsis; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; border-radius: 6px; padding: 6px 9px; white-space: nowrap; }
 button:hover:not(:disabled) { background: #e8e8df; }

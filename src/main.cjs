@@ -11,7 +11,7 @@ const {listPresets, savePreset, deletePreset} = require('./project-presets.cjs')
 const shellPath = path.join(__dirname, 'index.html');
 const shellURL = pathToFileURL(shellPath).href;
 const workspaces = new Map();
-const maxWorkspaces = 6;
+const maxWorkspaces = 10;
 let workspace;
 let nextWorkspace = 1;
 const maxTabs = 12;
@@ -44,6 +44,7 @@ function snapshot() {
   return {
     active: workspace.active,
     workspaceId: workspace.id,
+    maxWorkspaces,
     workspaceColor: workspace.color,
     split: workspace.split,
     splitWidth: workspace.split ? pageAreaWidth() : null,
@@ -989,7 +990,11 @@ function handleShortcut(input) {
   const primary = input.control || input.meta;
   const key = input.key.toLowerCase();
   const tab = workspace.tabs.get(workspace.active);
-  if (primary && !input.alt && !input.shift && key === 'k') {
+  const digit = /^Digit([0-9])$/.exec(input.code)?.[1] ?? (/^[0-9]$/.test(key) ? key : null);
+  if ((process.platform === 'darwin' ? input.meta : input.control) && input.shift && !input.alt && digit !== null) {
+    const id = [...workspaces.keys()][(Number(digit) + 9) % 10];
+    if (id) switchWorkspace(id);
+  } else if (primary && !input.alt && !input.shift && key === 'k') {
     openPalette(window, paletteAction);
   } else if (!input.alt && (key === 'f5' || (primary && key === 'r'))) {
     reloadTab(tab, input.shift || (primary && key === 'f5'));
@@ -1056,7 +1061,7 @@ ipcMain.handle('browser:action', (event, action, value) => {
     case 'set-viewport': return setViewport(tab, value);
     case 'copy': if (tab?.url) return clipboard.writeText(tab.url).then(() => ({ok: true})); break;
     case 'new-workspace':
-      if (workspaces.size >= maxWorkspaces) return {ok: false, message: 'Up to 6 workspaces.'};
+      if (workspaces.size >= maxWorkspaces) return {ok: false, message: `Up to ${maxWorkspaces} workspaces.`};
       switchWorkspace(makeWorkspace().id);
       break;
     case 'switch-workspace': switchWorkspace(value); break;
