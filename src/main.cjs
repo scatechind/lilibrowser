@@ -15,6 +15,7 @@ const maxWorkspaces = 6;
 let workspace;
 let nextWorkspace = 1;
 const maxTabs = 12;
+const titleBarHeight = 36;
 const dockHeight = 56;
 const responsiveBarHeight = 40;
 const splitBarHeight = 34;
@@ -34,6 +35,8 @@ let mediaPromptOpen = false;
 
 function sendState() {
   if (!window || window.isDestroyed()) return;
+  const title = 'Lilibrowser · ' + workspace.name;
+  if (window.getTitle() !== title) window.setTitle(title);
   window.webContents.send('browser:state', snapshot());
 }
 
@@ -84,7 +87,7 @@ function layout() {
   if (!window || window.isDestroyed()) return;
   const [width, height] = window.getContentSize();
   const activeTab = workspace.tabs.get(workspace.active);
-  const top = (activeTab?.viewport ? responsiveBarHeight : 0) + (workspace.split ? splitBarHeight : 0);
+  const top = titleBarHeight + (activeTab?.viewport ? responsiveBarHeight : 0) + (workspace.split ? splitBarHeight : 0);
   const contentHeight = height - dockHeight - top;
   const pageWidth = pageAreaWidth();
   (inspector?.view ?? utilityPanel?.view)?.setBounds({
@@ -1093,7 +1096,13 @@ const ready = app.whenReady().then(async () => {
   workspace = makeWorkspace();
   window = new BrowserWindow({
     icon,
-    title: 'Lilibrowser', width: 1440, height: 920, minWidth: 880, minHeight: 660,
+    title: 'Lilibrowser · ' + workspace.name,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: process.platform === 'darwin' ? true : {
+      color: '#00000000', symbolColor: '#242823', height: titleBarHeight
+    },
+    ...(process.platform === 'darwin' ? {trafficLightPosition: {x: 12, y: 11}} : {}),
+    width: 1440, height: 920, minWidth: 880, minHeight: 660,
     backgroundColor: '#f7f6f2', autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -1101,6 +1110,7 @@ const ready = app.whenReady().then(async () => {
       spellcheck: false, devTools: false
     }
   });
+  window.on('page-title-updated', event => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('before-input-event', (event, input) => {

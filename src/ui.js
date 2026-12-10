@@ -199,6 +199,7 @@ function render(state) {
   const workspaceNameInDock = workspaceSelect.selectedOptions[0]?.textContent ?? '';
   if (activeWorkspaceName.textContent !== workspaceNameInDock) {
     activeWorkspaceName.textContent = workspaceNameInDock;
+    find('title-bar-workspace').textContent = workspaceNameInDock;
     activeWorkspace.title = workspaceNameInDock ? 'Workspace settings for ' + workspaceNameInDock : '';
     activeWorkspace.hidden = !workspaceNameInDock;
   }
@@ -392,6 +393,7 @@ find('confirm-reset').addEventListener('click', async () => {
 });
 
 if (navigator.platform.startsWith('Mac')) {
+  document.body.classList.add('mac-title-bar');
   find('address-key').textContent = '⌘ L';
   find('command-key').textContent = '⌘ K';
   find('back').title = 'Go back (⌘ + [)';

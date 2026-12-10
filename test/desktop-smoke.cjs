@@ -260,8 +260,10 @@ async function smoke() {
   assert.equal(await ui('getComputedStyle(document.querySelector("#address-form")).position'), 'static');
   assert.equal(await ui('document.querySelector("#address").value'), origin + '/');
   const dockTop = await ui('document.querySelector(".dock").getBoundingClientRect().top');
+  const titleBarHeight = await ui('document.querySelector(".title-bar").getBoundingClientRect().height');
+  assert.equal(titleBarHeight, 36);
   const pageBounds = window.contentView.children.at(-1).getBounds();
-  assert.deepEqual(pageBounds, {x: 0, y: 0, width: window.getContentSize()[0], height: dockTop});
+  assert.deepEqual(pageBounds, {x: 0, y: titleBarHeight, width: window.getContentSize()[0], height: dockTop - titleBarHeight});
   assert.equal(page.session.isPersistent(), false);
   assert.equal(await page.executeJavaScript('[typeof require, typeof window.browser, typeof window.authenticator, typeof window.toolsClipboard].join(" ")'),
     'undefined undefined undefined undefined');
@@ -425,7 +427,7 @@ async function smoke() {
   await waitFor(() => window.contentView.children.length === 2, 'Chromium DevTools panel');
   const inspector = window.contentView.children.at(-1);
   assert.equal(BrowserWindow.getAllWindows().length, 1);
-  assert.equal(inspector.getBounds().height + 32, dockTop);
+  assert.equal(inspector.getBounds().height + 32 + titleBarHeight, dockTop);
   assert.equal(inspector.getBounds().x, window.contentView.children[0].getBounds().width + 10);
   await waitFor(() => inspector.webContents.getURL().startsWith('devtools://'), 'DevTools frontend loaded');
   const inspectorTarget = `(async () => {
@@ -629,6 +631,8 @@ async function smoke() {
   await waitFor(() => ui('document.querySelector("#reset-view").hidden'), 'rename menu closed');
   assert.equal((await state()).active, adminState.active);
   await waitFor(async () => await dockWorkspace() === 'Admin', 'dock shows the active workspace name');
+  assert.equal(await ui('document.querySelector("#title-bar-workspace").textContent'), 'Admin');
+  assert.equal(window.getTitle(), 'Lilibrowser · Admin');
   assert.equal(currentPage(), adminPage);
   await adminPage.executeJavaScript('localStorage.setItem("role", "admin")');
   await adminPage.session.cookies.set({url: origin, name: 'role', value: 'admin'});
@@ -747,7 +751,7 @@ async function smoke() {
   assert.equal(leftBounds.x, 0);
   assert.equal(rightBounds.x, leftBounds.width + 4);
   assert.equal(rightBounds.x + rightBounds.width, window.getContentSize()[0]);
-  assert.equal(leftBounds.y, 34);
+  assert.equal(leftBounds.y, titleBarHeight + 34);
   assert.equal(rightBounds.y, leftBounds.y);
   assert.equal(rightView.webContents.session, adminPage.session);
 
