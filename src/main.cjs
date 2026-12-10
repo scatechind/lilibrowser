@@ -1058,6 +1058,12 @@ ipcMain.handle('browser:action', (event, action, value) => {
   return {ok: true};
 });
 
+if (process.platform === 'linux') {
+  app.commandLine.appendSwitch('class', 'Lilibrowser');
+} else if (process.platform === 'win32') {
+  app.setAppUserModelId('com.scatechind.lilibrowser');
+}
+
 // Keep the encrypted vault under one writer for each app profile.
 const ownsProfile = app.requestSingleInstanceLock();
 if (!ownsProfile) app.quit();

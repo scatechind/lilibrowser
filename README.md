@@ -30,6 +30,8 @@ npm ci
 npm start
 ```
 
+Di macOS, jalankan **Lilibrowser.app** dari hasil `npm run package` agar Dock menampilkan nama **Lilibrowser**. Saat menjalankan `npm start`, Dock membaca nama dari bundle pengembangan Electron.
+
 Electron mengunduh runtime resmi saat pertama kali dipanggil. Pada Linux, gunakan konfigurasi sandbox Chromium yang didukung oleh distribusi. Jika sandbox gagal diinisialisasi, selesaikan prasyarat OS sebelum membuka situs.
 
 - Ketik alamat seperti `localhost:3000` atau `localhost:5173` langsung di bilah alamat. Untuk server di perangkat lain, ketik alamat lengkap seperti `http://192.168.1.10:3000`. Untuk nama domain biasa tanpa skema, Lilibrowser mencoba HTTPS.
