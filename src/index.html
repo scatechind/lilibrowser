@@ -73,9 +73,13 @@
       <div id="feedback" role="status" aria-live="polite"></div>
     </div>
     <div class="tools">
+      <div id="active-workspace" role="status" hidden>
+        <span class="visually-hidden">Active workspace:</span>
+        <span id="active-workspace-name"></span>
+      </div>
       <button id="open-palette" type="button" title="Command Palette (Ctrl / ⌘ + K)">Commands <kbd id="command-key">Ctrl K</kbd></button>
-      <div id="reset-view" role="group" aria-label="Private workspace controls" hidden>
-        <label for="workspace-select">Private workspace</label>
+      <div id="reset-view" role="group" aria-label="Workspace settings" hidden>
+        <label for="workspace-select">Active workspace</label>
         <select id="workspace-select"></select>
         <button id="new-workspace">New workspace</button>
         <button id="rename-workspace">Rename workspace</button>
@@ -85,6 +89,15 @@
           <button id="save-workspace-name">Save</button>
           <span id="rename-error" role="status"></span>
         </form>
+        <label id="workspace-color-field">Background
+          <select id="workspace-color">
+            <option value="ivory">Ivory</option>
+            <option value="sage">Sage</option>
+            <option value="sky">Sky</option>
+            <option value="lavender">Lavender</option>
+            <option value="sand">Sand</option>
+          </select>
+        </label>
         <button id="reset-site">Clear site data</button>
         <button id="end-workspace">End workspace</button>
         <span id="privacy-confirmation" hidden></span>

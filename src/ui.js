@@ -9,6 +9,9 @@ const findBar = find('find-bar');
 const findInput = find('find-input');
 const findCount = find('find-count');
 const workspaceSelect = find('workspace-select');
+const activeWorkspace = find('active-workspace');
+const workspaceColor = find('workspace-color');
+const activeWorkspaceName = find('active-workspace-name');
 const responsiveBar = find('responsive-bar');
 const viewportSize = find('viewport-size');
 const viewportWidth = find('viewport-width');
@@ -25,7 +28,7 @@ const renameError = find('rename-error');
 let renameId;
 let site;
 let confirmation;
-const workspaceActions = ['workspace-select', 'new-workspace', 'rename-workspace', 'reset-site', 'end-workspace'];
+const workspaceActions = ['workspace-select', 'new-workspace', 'rename-workspace', 'workspace-color-field', 'reset-site', 'end-workspace'];
 const tabItems = new Map();
 let displayedTab;
 let displayedURL;
@@ -129,21 +132,21 @@ function render(state) {
   viewport = state.viewport;
   responsiveBar.hidden = !viewport;
   document.body.classList.toggle('responsive-mode', Boolean(viewport));
-  document.body.classList.toggle('tools-open', state.toolsOpen);
-  if (state.toolsOpen) {
-    document.body.style.setProperty('--tools-page-width', state.toolsPageWidth + 'px');
+  document.body.classList.toggle('utility-panel-open', Boolean(state.utilityPanel));
+  if (state.utilityPanel) {
+    document.body.style.setProperty('--utility-page-width', state.divider + 'px');
   }
   dividerPosition = state.divider;
   divider.hidden = dividerPosition === null;
   sidePanelHeader.hidden = divider.hidden;
   if (!divider.hidden) {
-    const label = state.toolsOpen ? 'Tools' : 'DevTools';
+    const label = {tools: 'Tools', authenticator: 'Authenticator'}[state.utilityPanel] ?? 'DevTools';
     find('side-panel-title').textContent = label;
     find('close-side-panel').setAttribute('aria-label', 'Close ' + label);
     document.documentElement.style.setProperty('--divider-left', dividerPosition + 'px');
     divider.setAttribute('aria-valuemin', '300');
     divider.setAttribute('aria-valuemax', String(state.dividerMax));
-    divider.setAttribute('aria-label', state.toolsOpen ? 'Resize Tools' : 'Resize DevTools');
+    divider.setAttribute('aria-label', 'Resize ' + label);
     divider.setAttribute('aria-valuenow', String(dividerPosition));
   }
 
@@ -183,6 +186,14 @@ function render(state) {
     if (!state.workspaces.some(item => item.id === option.value)) option.remove();
   }
   workspaceSelect.value = state.workspaceId;
+  document.documentElement.dataset.workspaceColor = state.workspaceColor;
+  workspaceColor.value = state.workspaceColor;
+  const workspaceNameInDock = workspaceSelect.selectedOptions[0]?.textContent ?? '';
+  if (activeWorkspaceName.textContent !== workspaceNameInDock) {
+    activeWorkspaceName.textContent = workspaceNameInDock;
+    activeWorkspace.title = workspaceNameInDock ? 'Active workspace: ' + workspaceNameInDock : '';
+    activeWorkspace.hidden = !workspaceNameInDock;
+  }
   find('new-workspace').disabled = state.workspaces.length >= 6;
   find('reset-site').disabled = !site;
   renderSplit(state);
@@ -325,6 +336,9 @@ resetView.addEventListener('keydown', event => {
 workspaceSelect.addEventListener('change', async () => {
   await action('switch-workspace', workspaceSelect.value);
   showPrivacy(false);
+});
+workspaceColor.addEventListener('change', () => {
+  action('set-workspace-color', {id: workspaceSelect.value, color: workspaceColor.value});
 });
 find('new-workspace').addEventListener('click', async () => {
   showPrivacy(false);

@@ -104,11 +104,24 @@ async function smoke() {
     assert.ok(!image.isEmpty(), 'Expected a rendered start page');
     await writeFile(process.env.LILI_SCREENSHOT, image.toPNG());
   }
-  await chooseCommand('authenticator');
-  await waitFor(() => BrowserWindow.getAllWindows().length === 2, 'authenticator window opened');
-  let vaultWindow = BrowserWindow.getAllWindows().find(item => item !== window);
-  const vaultUI = script => vaultWindow.webContents.executeJavaScript(script);
-  await waitFor(() => vaultWindow.webContents.getURL().endsWith('/authenticator.html'), 'authenticator UI loaded');
+  const getAuthenticator = () => window.contentView.children.find(view =>
+    view.webContents.getURL().endsWith('/authenticator.html'));
+  const openAuthenticator = async () => {
+    await chooseCommand('authenticator');
+    await waitFor(getAuthenticator, 'authenticator panel loaded');
+    assert.equal(BrowserWindow.getAllWindows().length, 1);
+    await waitFor(async () => (await state()).utilityPanel === 'authenticator', 'authenticator panel active');
+    assert.equal(await ui('document.querySelector("#side-panel-title").textContent'), 'Authenticator');
+    return getAuthenticator();
+  };
+  let vaultView = await openAuthenticator();
+  const vaultUI = script => vaultView.webContents.executeJavaScript(script);
+  const closeAuthenticator = async () => {
+    const contents = vaultView.webContents;
+    await ui('document.querySelector("#close-side-panel").click()');
+    await waitFor(() => contents.isDestroyed(), 'authenticator panel destroyed');
+    assert.equal((await state()).utilityPanel, null);
+  };
   const vaultAction = (name, value) => vaultUI('window.authenticator.action(' +
     JSON.stringify(name) + ', ' + (JSON.stringify(value) ?? 'undefined') + ')');
   const vaultState = await vaultAction('list');
@@ -131,12 +144,8 @@ async function smoke() {
     assert.equal(await vaultUI('document.querySelector("progress").max'), 30);
     const encrypted = await readFile(path.join(testProfile, 'authenticator.vault'));
     assert.equal(encrypted.includes(Buffer.from('Smoke fixture')), false);
-    vaultWindow.close();
-    await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'saved vault window closed');
-    await chooseCommand('authenticator');
-    await waitFor(() => BrowserWindow.getAllWindows().length === 2, 'saved vault window reopened');
-    vaultWindow = BrowserWindow.getAllWindows().find(item => item !== window);
-    await waitFor(() => vaultWindow.webContents.getURL().endsWith('/authenticator.html'), 'saved vault UI loaded');
+    await closeAuthenticator();
+    vaultView = await openAuthenticator();
     assert.ok((await vaultAction('list')).accounts.some(item => item.id === account.id));
     await waitFor(() => vaultUI('document.querySelector(".account-options summary") !== null'), 'saved account options shown');
     await vaultUI('document.querySelector(".account-options summary").click();' +
@@ -151,8 +160,7 @@ async function smoke() {
     await assert.rejects(readFile(path.join(testProfile, 'authenticator.vault')), {code: 'ENOENT'});
     console.log('Authenticator refused to save without secure OS storage.');
   }
-  vaultWindow.close();
-  await waitFor(() => BrowserWindow.getAllWindows().length === 1, 'authenticator closed');
+  await closeAuthenticator();
   await chooseCommand('tools');
   await waitFor(async () => (await state()).toolsOpen, 'developer tools panel opened');
   const toolsView = window.contentView.children.at(-1);
@@ -258,6 +266,16 @@ async function smoke() {
   assert.equal(await page.executeJavaScript('[typeof require, typeof window.browser, typeof window.authenticator, typeof window.toolsClipboard].join(" ")'),
     'undefined undefined undefined undefined');
   assert.equal(await page.executeJavaScript('Notification.permission'), 'denied');
+  vaultView = await openAuthenticator();
+  assert.equal(page.getURL(), origin + '/');
+  assert.ok(pageView.getVisible() && vaultView.getVisible());
+  assert.equal(vaultView.getBounds().x, pageView.getBounds().width + 10);
+  const authDivider = (await state()).divider;
+  await ui('document.querySelector("#side-panel-divider").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft"}))');
+  await waitFor(async () => (await state()).divider === authDivider - 20, 'authenticator panel resized');
+  await closeAuthenticator();
+  assert.equal(pageView.getBounds().width, window.getContentSize()[0]);
+
   if (process.platform === 'linux') {
     const nativeDialog = dialog.showMessageBox;
     const prompts = [];
@@ -570,6 +588,20 @@ async function smoke() {
   const adminPage = currentPage();
   const adminState = await state();
   const adminWorkspace = adminState.workspaceId;
+  const chooseWorkspaceColor = color => ui(`{
+    const picker = document.querySelector('#workspace-color');
+    picker.value = ${JSON.stringify(color)};
+    picker.dispatchEvent(new Event('change'));
+  }`);
+  const dockColor = () => ui('getComputedStyle(document.querySelector(".dock")).backgroundColor');
+  await chooseCommand('private');
+  await chooseWorkspaceColor('sage');
+  await waitFor(async () => await dockColor() === 'rgb(226, 236, 223)', 'active workspace color applied');
+  assert.equal(await ui('getComputedStyle(document.documentElement).backgroundColor'), 'rgb(237, 244, 235)');
+  assert.equal((await command('set-workspace-color', {id: adminWorkspace, color: 'invalid'})).ok, false);
+  await ui('document.querySelector("#cancel-reset").click()');
+  const dockWorkspace = () => ui('document.querySelector("#active-workspace-name").textContent');
+  assert.equal(await dockWorkspace(), adminState.workspaces.find(item => item.id === adminWorkspace).name);
   const openRename = async () => {
     await chooseCommand('private');
     await ui('document.querySelector("#rename-workspace").click()');
@@ -582,6 +614,7 @@ async function smoke() {
     'workspace renamed from the privacy menu');
   await waitFor(() => ui('document.querySelector("#reset-view").hidden'), 'rename menu closed');
   assert.equal((await state()).active, adminState.active);
+  await waitFor(async () => await dockWorkspace() === 'Admin', 'dock shows the active workspace name');
   assert.equal(currentPage(), adminPage);
   await adminPage.executeJavaScript('localStorage.setItem("role", "admin")');
   await adminPage.session.cookies.set({url: origin, name: 'role', value: 'admin'});
@@ -590,12 +623,19 @@ async function smoke() {
   await ui('document.querySelector("#new-workspace").click()');
   await waitFor(async () => (await state()).workspaces.length === 2, 'second workspace created');
   const userWorkspace = (await state()).workspaceId;
+  await waitFor(async () => await dockColor() === 'rgb(240, 239, 233)', 'new workspace starts with the default color');
+  assert.equal((await command('set-workspace-color', {id: adminWorkspace, color: 'sky'})).ok, false);
+  await chooseCommand('private');
+  await chooseWorkspaceColor('sky');
+  await waitFor(async () => await dockColor() === 'rgb(226, 237, 247)', 'second workspace has its own color');
+  await ui('document.querySelector("#cancel-reset").click()');
   await openRename();
   await submitName('admin');
   await waitFor(() => ui('document.querySelector("#rename-error").textContent.includes("already in use")'), 'duplicate name rejected');
   await submitName('Guest');
   await waitFor(() => ui('document.querySelector("#reset-view").hidden'), 'guest rename saved');
   assert.equal((await state()).workspaces.find(item => item.id === userWorkspace).name, 'Guest');
+  await waitFor(async () => await dockWorkspace() === 'Guest', 'dock shows the active workspace name');
   await visit(origin + '/next');
   await waitFor(async () => (await state()).site?.origin === origin, 'same origin in second workspace');
   const userPage = currentPage();
@@ -672,6 +712,8 @@ async function smoke() {
   await ui('const picker = document.querySelector("#workspace-select"); picker.value = ' + JSON.stringify(adminWorkspace) +
     '; picker.dispatchEvent(new Event("change"));');
   await waitFor(async () => (await state()).workspaceId === adminWorkspace, 'return to admin workspace');
+  await waitFor(async () => await dockColor() === 'rgb(226, 236, 223)', 'previous workspace color restored');
+  await waitFor(async () => await dockWorkspace() === 'Admin', 'dock shows the active workspace name');
   assert.equal((await adminPage.session.cookies.get({url: origin, name: 'role'}))[0].value, 'admin');
   assert.equal(await adminPage.executeJavaScript('localStorage.getItem("role")'), 'admin');
   assert.notEqual(adminWorkspace, userWorkspace);
@@ -735,7 +777,10 @@ async function smoke() {
   const searchCommand = query => paletteUI('(() => { const field = document.querySelector("#command-search"); field.value = ' +
     JSON.stringify(query) + '; field.dispatchEvent(new Event("input")); })()');
   await waitFor(() => paletteUI('document.querySelectorAll("#command-results button").length > 0'), 'palette commands loaded');
-  assert.equal(await paletteUI('document.querySelectorAll("#command-results button").length'), 5);
+  assert.equal(await paletteUI('document.querySelector("#command-results [data-action=private]").textContent'), 'Workspace Settings');
+  await searchCommand('rename workspace');
+  assert.equal(await paletteUI('document.querySelector("[role=group]").getAttribute("aria-label")'), 'Workspaces');
+  assert.equal(await paletteUI('document.querySelector("#command-results [aria-selected=true]").dataset.action'), 'private');
   if (app.commandLine.hasSwitch('force-prefers-reduced-motion')) {
     assert.equal(await paletteUI("matchMedia('(prefers-reduced-motion: reduce)').matches"), true);
   }

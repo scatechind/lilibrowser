@@ -1,4 +1,4 @@
-const {app, BrowserWindow, ipcMain, clipboard, safeStorage} = require('electron');
+const {app, WebContentsView, ipcMain, clipboard, safeStorage, session} = require('electron');
 const {randomUUID} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -115,28 +115,29 @@ ipcMain.handle('authenticator:action', async (event, action, value) => {
   return {ok: false, message: 'Unknown authenticator action.'};
 });
 
-function openAuthenticator(parent) {
-  if (panel && !panel.isDestroyed()) {
-    panel.focus();
-    return;
-  }
-  panel = new BrowserWindow({
-    parent, title: 'Lilibrowser Authenticator', width: 460, height: 580, minWidth: 370, minHeight: 360,
-    autoHideMenuBar: true, backgroundColor: '#f7f6f2',
-    icon: path.join(__dirname, 'assets', 'lilibrowser.png'),
+function createAuthenticatorView(onFailure) {
+  const view = new WebContentsView({
     webPreferences: {
       preload: path.join(__dirname, 'authenticator-preload.cjs'),
-      sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false
+      session: session.fromPartition('lili-local-authenticator', {cache: false}),
+      sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false,
+      spellcheck: false, navigateOnDragDrop: false
     }
   });
-  const window = panel;
-  window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
-  window.webContents.on('will-navigate', event => event.preventDefault());
-  window.on('closed', () => {
-    panel = undefined;
-    accounts = undefined;
+  panel = view;
+  const contents = view.webContents;
+  view.setBackgroundColor('#f7f6f2');
+  contents.setWindowOpenHandler(() => ({action: 'deny'}));
+  contents.on('will-navigate', event => event.preventDefault());
+  contents.once('destroyed', () => {
+    if (panel === view) {
+      panel = undefined;
+      accounts = undefined;
+    }
   });
-  window.loadFile(pagePath).catch(() => { if (!window.isDestroyed()) window.close(); });
+  contents.once('render-process-gone', () => onFailure(view));
+  contents.loadFile(pagePath).catch(() => onFailure(view));
+  return view;
 }
 
-module.exports = {openAuthenticator};
+module.exports = {createAuthenticatorView};

@@ -25,7 +25,7 @@ async function invoke(name, value) {
   }
 }
 
-const quickActions = ['tools', 'devtools', 'split', 'responsive', 'find'];
+const quickActions = ['tools', 'devtools', 'split', 'responsive', 'find', 'private'];
 
 function renderCommands() {
   const commands = [
@@ -37,7 +37,8 @@ function renderCommands() {
     {title: data.features.responsive ? 'Exit Responsive Mode' : 'Responsive Mode', kind: 'Browser', action: 'responsive'},
     {title: 'Find in Page', kind: 'Browser', action: 'find'},
     {title: 'Reset Camera & Microphone Permissions', kind: 'Browser', action: 'reset-media'},
-    {title: 'Private Workspace', kind: 'Browser', action: 'private'},
+    {title: 'Workspace Settings', kind: 'Workspace', action: 'private',
+      keywords: 'private workspace new workspace rename workspace end workspace clear site data background color'},
     {title: 'Authenticator (2FA)', kind: 'Browser', action: 'authenticator'},
     ...data.workspaces.map(item => ({title: item.name, kind: 'Switch workspace', action: 'switch-workspace', value: item.id})),
     {title: 'New project preset', kind: 'Project', edit: true},
@@ -48,14 +49,14 @@ function renderCommands() {
     ['Browser', commands.filter(item => item.kind === 'Browser')],
     ['Tools', commands.filter(item => item.kind === 'Tool')],
     ['Projects', commands.filter(item => ['Open project', 'Project'].includes(item.kind))],
-    ['Workspaces', commands.filter(item => item.kind === 'Switch workspace')]
+    ['Workspaces', commands.filter(item => ['Workspace', 'Switch workspace'].includes(item.kind))]
   ] : [['', commands.filter(item => quickActions.includes(item.action))]];
   matches = [];
   selected = 0;
   results.replaceChildren();
   input.removeAttribute('aria-activedescendant');
   for (const [label, items] of groups) {
-    const visible = items.filter(item => (item.title + ' ' + label + ' ' + item.kind).toLowerCase().includes(query));
+    const visible = items.filter(item => [item.title, label, item.kind, item.keywords].join(' ').toLowerCase().includes(query));
     if (!visible.length) continue;
     let list = results;
     if (label) {

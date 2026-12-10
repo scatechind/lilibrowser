@@ -3,7 +3,7 @@ const {randomUUID} = require('node:crypto');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {canNavigate, resolveAddress} = require('./navigation.cjs');
-const {openAuthenticator} = require('./authenticator.cjs');
+const {createAuthenticatorView} = require('./authenticator.cjs');
 const {createToolsView, selectTool} = require('./tools-window.cjs');
 const {openPalette} = require('./palette-window.cjs');
 const {listPresets, savePreset, deletePreset} = require('./project-presets.cjs');
@@ -22,9 +22,10 @@ const splitGap = 4;
 const dividerWidth = 10;
 const sidePanelHeaderHeight = 32;
 const minPaneWidth = 300;
+const workspaceColors = new Set(['ivory', 'sage', 'sky', 'lavender', 'sand']);
 let inspectorWidth;
-let toolsWidth;
-let toolsPanel;
+let utilityWidth;
+let utilityPanel;
 let window;
 let inspector;
 let pageFind;
@@ -40,6 +41,7 @@ function snapshot() {
   return {
     active: workspace.active,
     workspaceId: workspace.id,
+    workspaceColor: workspace.color,
     split: workspace.split,
     splitWidth: workspace.split ? pageAreaWidth() : null,
     workspaces: [...workspaces.values()].map(({id, name}) => ({id, name})),
@@ -47,8 +49,8 @@ function snapshot() {
     resetting,
     find: pageFind ? {count: pageFind.count, current: pageFind.current} : null,
     inspecting: Boolean(inspector && inspector.tabId === workspace.active),
-    toolsOpen: Boolean(toolsPanel),
-    toolsPageWidth: toolsPanel ? pageAreaWidth() : null,
+    toolsOpen: utilityPanel?.kind === 'tools',
+    utilityPanel: utilityPanel?.kind ?? null,
     divider: sidePanel() ? pageAreaWidth() : null,
     dividerMax: sidePanel() ? window.getContentSize()[0] - minimumPanelWidth() - dividerWidth : null,
     viewport: workspace.tabs.get(workspace.active)?.viewport ?? null,
@@ -61,18 +63,18 @@ function snapshot() {
 }
 
 function sidePanel() {
-  return inspector?.view ?? toolsPanel;
+  return inspector?.view ?? utilityPanel?.view;
 }
 
 function minimumPanelWidth() {
-  return toolsPanel ? 360 : minPaneWidth;
+  return utilityPanel ? 360 : minPaneWidth;
 }
 
 function pageAreaWidth() {
   const [width] = window.getContentSize();
   if (!sidePanel()) return width;
-  const preferredWidth = toolsPanel
-    ? (toolsWidth ?? Math.min(640, Math.round(width * 0.48)))
+  const preferredWidth = utilityPanel
+    ? (utilityWidth ?? Math.min(640, Math.round(width * 0.48)))
     : (inspectorWidth ?? Math.min(600, Math.round(width * 0.45)));
   const panelWidth = Math.max(minimumPanelWidth(), Math.min(width - minPaneWidth - dividerWidth, preferredWidth));
   return width - panelWidth - dividerWidth;
@@ -389,7 +391,7 @@ function makeWorkspace(preferredName) {
       name = 'Workspace ' + nextWorkspace++;
     } while (workspaceNameInUse(name));
   }
-  const item = {id, name, tabs: new Map(), active: undefined, split: null, downloads: new Map(), mediaPermissions: new Map(), session: createSession()};
+  const item = {id, name, color: 'ivory', tabs: new Map(), active: undefined, split: null, downloads: new Map(), mediaPermissions: new Map(), session: createSession()};
   workspaces.set(id, item);
   return item;
 }
@@ -416,7 +418,7 @@ function switchWorkspace(id) {
   if (!next || next === workspace) return;
   closeFind();
   closeInspector();
-  closeTools();
+  closeUtilityPanel();
   for (const tab of workspace.tabs.values()) tab.view?.setVisible(false);
   workspace = next;
   if (workspace.active) selectTab(workspace.active);
@@ -429,7 +431,7 @@ function openProject(id) {
   if (workspaces.size >= maxWorkspaces) return {ok: false, message: 'End a workspace before opening a new project.'};
   closeFind();
   closeInspector();
-  closeTools();
+  closeUtilityPanel();
   for (const tab of workspace.tabs.values()) tab.view?.setVisible(false);
   workspace = makeWorkspace(preset.name);
   const ids = preset.urls.map(url => {
@@ -452,7 +454,7 @@ function paletteAction(name, value) {
       const workspacesForPalette = [...workspaces.values()].map(({id, name}) => ({id, name}));
       const active = workspace.tabs.get(workspace.active);
       const features = {
-        tools: Boolean(toolsPanel),
+        tools: utilityPanel?.kind === 'tools',
         devtools: Boolean(inspector),
         responsive: Boolean(active?.viewport),
         split: Boolean(workspace.split)
@@ -511,7 +513,7 @@ function paletteAction(name, value) {
       return {ok: true, close: true, afterClose: () => window.webContents.send('browser:open-privacy')};
     }
     if (name === 'authenticator') {
-      return {ok: true, close: true, afterClose: () => openAuthenticator(window)};
+      return {ok: true, close: true, afterClose: toggleAuthenticator};
     }
     if (name === 'split') {
       const result = toggleSplit();
@@ -734,7 +736,7 @@ async function restorePage(tab, ignoreCache = false) {
 }
 
 async function resetSession() {
-  closeTools();
+  closeUtilityPanel();
   resetting = true;
   sendState();
   const previous = workspace;
@@ -787,34 +789,47 @@ async function resetSite(expected) {
   return reloaded ? {ok: true} : {ok: false, message: 'Site data cleared, but the page could not be reloaded.'};
 }
 
-function closeTools() {
-  if (!toolsPanel) return;
-  const view = toolsPanel;
-  toolsPanel = null;
+function closeUtilityPanel() {
+  if (!utilityPanel) return;
+  const {view} = utilityPanel;
+  utilityPanel = null;
   window.contentView.removeChildView(view);
   if (!view.webContents.isDestroyed()) view.webContents.close({waitForBeforeUnload: false});
   layout();
   sendState();
 }
 
-function toggleTools(section) {
-  if (toolsPanel) {
-    if (section) selectTool(toolsPanel, section);
-    else closeTools();
-    return;
-  }
+function openUtilityPanel(kind, createView) {
   closeInspector();
-  const owner = workspace;
-  toolsPanel = createToolsView(view => {
-    if (toolsPanel === view) closeTools();
-  }, (name, id) => downloadsAction(owner, name, id));
-  window.contentView.addChildView(toolsPanel);
-  if (section) selectTool(toolsPanel, section);
-  toolsPanel.webContents.on('before-input-event', (event, input) => {
+  closeUtilityPanel();
+  const view = createView(failedView => {
+    if (utilityPanel?.view === failedView) closeUtilityPanel();
+  });
+  utilityPanel = {kind, view};
+  window.contentView.addChildView(view);
+  view.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && handleShortcut(input)) event.preventDefault();
   });
   layout();
   sendState();
+  return view;
+}
+
+function toggleTools(section) {
+  if (utilityPanel?.kind === 'tools') {
+    if (section) selectTool(utilityPanel.view, section);
+    else closeUtilityPanel();
+    return;
+  }
+  const owner = workspace;
+  const view = openUtilityPanel('tools', onFailure =>
+    createToolsView(onFailure, (name, id) => downloadsAction(owner, name, id)));
+  if (section) selectTool(view, section);
+}
+
+function toggleAuthenticator() {
+  if (utilityPanel?.kind === 'authenticator') closeUtilityPanel();
+  else openUtilityPanel('authenticator', createAuthenticatorView);
 }
 
 function closeInspector(closeTarget = true) {
@@ -840,7 +855,7 @@ function openInspector(tab) {
   if (inspector) return;
   const target = tab?.view?.webContents;
   if (!target) return;
-  closeTools();
+  closeUtilityPanel();
   const view = new WebContentsView({
     webPreferences: {
       session: workspace.session, sandbox: true, contextIsolation: true,
@@ -875,7 +890,7 @@ function resizeSidePanel(position) {
   const [width] = window.getContentSize();
   const panelWidth = Math.max(minimumPanelWidth(), Math.min(width - minPaneWidth - dividerWidth,
     width - Math.round(position) - dividerWidth));
-  if (toolsPanel) toolsWidth = panelWidth;
+  if (utilityPanel) utilityWidth = panelWidth;
   else inspectorWidth = panelWidth;
   layout();
   sendState();
@@ -1012,11 +1027,11 @@ ipcMain.handle('browser:action', (event, action, value) => {
     case 'reload': return reloadTab(tab);
     case 'devtools': toggleInspector(); break;
     case 'close-side-panel':
-      if (toolsPanel) closeTools();
+      if (utilityPanel) closeUtilityPanel();
       else closeInspector();
       break;
     case 'toggle-split': return toggleSplit();
-    case 'authenticator': openAuthenticator(window); break;
+    case 'authenticator': toggleAuthenticator(); break;
     case 'open-tools': toggleTools(); break;
     case 'open-palette': openPalette(window, paletteAction); break;
     case 'open-find': openFind(tab); break;
@@ -1031,6 +1046,12 @@ ipcMain.handle('browser:action', (event, action, value) => {
       break;
     case 'switch-workspace': switchWorkspace(value); break;
     case 'rename-workspace': return renameWorkspace(value);
+    case 'set-workspace-color':
+      if (value?.id !== workspace.id) return {ok: false, message: 'The active workspace changed.'};
+      if (!workspaceColors.has(value.color)) return {ok: false, message: 'Choose a supported workspace color.'};
+      workspace.color = value.color;
+      sendState();
+      break;
     case 'reset-site': return resetSite(value);
     case 'reset': return resetSession();
   }
@@ -1072,7 +1093,7 @@ const ready = app.whenReady().then(async () => {
     if (sidePanel() || workspace.split) sendState();
   });
   window.on('close', () => {
-    closeTools();
+    closeUtilityPanel();
     for (const item of workspaces.values()) {
       for (const record of item.downloads.values()) record.item?.cancel();
       for (const tab of item.tabs.values()) disposeView(tab);

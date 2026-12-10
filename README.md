@@ -38,11 +38,11 @@ Electron mengunduh runtime resmi saat pertama kali dipanggil. Pada Linux, gunaka
 - Pilih **Commands → Responsive Mode** untuk menguji viewport per tab. Pilih preset atau masukkan lebar dan tinggi, lalu klik **Apply**. Gunakan **Rotate** untuk menukar dimensinya. Pratinjau menyesuaikan ruang yang tersedia dan tetap memakai ukuran CSS yang dipilih.
 - Ketik kata kunci di bilah alamat untuk mencari di web lewat Google. Untuk mencari teks di halaman aktif, pilih **Commands → Find in Page** atau tekan **Ctrl/⌘+F**. Gunakan **Enter** untuk hasil berikutnya, **Shift+Enter** untuk sebelumnya, dan **Esc** untuk menutup.
 - **Ctrl/⌘+L** memilih alamat, **Ctrl/⌘+T** membuat tab, dan **Ctrl/⌘+W** menutup tab.
-- Buka **Commands → Private Workspace → New workspace** untuk memulai sesi yang terisolasi. Pilih workspace dari daftar di menu yang sama, atau pilih **Rename workspace** untuk mengubah nama workspace aktif. Nama berlaku selama workspace masih terbuka. Maksimal enam workspace sementara dengan 12 tab per workspace.
-- **Commands → Private Workspace → Clear site data** menampilkan origin untuk dikonfirmasi, lalu membersihkan penyimpanan situs dan memuat ulang tab aktif. Cookie mengikuti cakupan domain Chromium, termasuk cookie yang dipakai bersama oleh beberapa port atau subdomain. Tab yang pernah memuat origin tersebut, termasuk di iframe, dibuat ulang saat dipilih kembali. Riwayat navigasi dan penyimpanan sementara per tab dimulai ulang untuk tab yang dibuat ulang.
+- Buka **Commands → Workspace Settings → New workspace** untuk memulai sesi yang terisolasi. Pilih workspace dari daftar di menu yang sama, atau pilih **Rename workspace** untuk mengubah nama workspace aktif. Gunakan **Background** untuk memilih warna tab baru dan bilah bawah workspace. Nama dan warna berlaku selama workspace masih terbuka. Maksimal enam workspace sementara dengan 12 tab per workspace.
+- **Commands → Workspace Settings → Clear site data** menampilkan origin untuk dikonfirmasi, lalu membersihkan penyimpanan situs dan memuat ulang tab aktif. Cookie mengikuti cakupan domain Chromium, termasuk cookie yang dipakai bersama oleh beberapa port atau subdomain. Tab yang pernah memuat origin tersebut, termasuk di iframe, dibuat ulang saat dipilih kembali. Riwayat navigasi dan penyimpanan sementara per tab dimulai ulang untuk tab yang dibuat ulang.
 - Klik kanan link lalu pilih **Open Link in New Tab**, klik tengah, atau gunakan **Ctrl+klik** (⌘+klik di macOS) untuk membuka tab latar belakang.
 - Unduhan dari halaman aktif membuka dialog simpan. Pilih lokasi file atau batalkan. Mengakhiri workspace membatalkan unduhan yang belum selesai. File yang sudah disimpan tetap ada di lokasi pilihanmu. Buka **Commands → Downloads** untuk memantau progres, membatalkan unduhan, atau memperlihatkan file yang selesai di folder. Daftarnya hanya berlaku selama workspace dibuka.
-- **Commands → Private Workspace → End workspace** menutup tab dan menghapus data workspace aktif. Workspace lain tetap tersedia.
+- **Commands → Workspace Settings → End workspace** menutup tab dan menghapus data workspace aktif. Workspace lain tetap tersedia.
 
 ## Izin kamera dan mikrofon
 
@@ -62,7 +62,7 @@ Pilih **Commands → Open Tools** untuk membuka panel kanan di samping halaman a
 
 ## Authenticator 2FA
 
-Pilih **Commands → Authenticator (2FA)**, lalu **Add account**. Masukkan nama akun dan setup key Base32 yang diberikan situs, atau tempel tautan `otpauth://totp/…`. Klik **Copy** untuk menyalin kode yang berlaku saat itu. Kode standar 6 digit berganti setiap 30 detik.
+Pilih **Commands → Authenticator (2FA)** untuk membuka panel di samping halaman aktif. Geser pembatas untuk mengubah lebar panel atau klik **×** untuk menutupnya. Di panel, pilih **Add account**. Masukkan nama akun dan setup key Base32 yang diberikan situs, atau tempel tautan `otpauth://totp/…`. Klik **Copy** untuk menyalin kode yang berlaku saat itu. Kode standar 6 digit berganti setiap 30 detik.
 
 Vault disimpan terenkripsi di komputer ini memakai penyimpanan kredensial sistem operasi. Dibutuhkan Keychain (macOS), DPAPI (Windows), atau keyring yang didukung (Linux). Vault terpisah dari workspace privat dan tetap tersedia setelah aplikasi ditutup. Simpan recovery code dari setiap layanan untuk berjaga-jaga. Versi ini mendukung input manual dan tautan TOTP. Pemindaian QR, impor massal, dan sinkronisasi belum tersedia.
 
